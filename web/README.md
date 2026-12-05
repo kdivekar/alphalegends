@@ -20,7 +20,10 @@ In the Supabase dashboard → **Authentication → URL Configuration**:
 - **Site URL**: `http://localhost:3000` for now (the production URL later).
 - **Redirect URLs**: add `http://localhost:3000/**` (and later `https://<your-domain>/**`).
 
-Sign-up sends a confirmation email whose link lands on `/auth/callback`. Supabase's built-in
+**Confirm email is currently OFF** (Authentication → Sign In / Providers → Email), so sign-up logs
+the user straight in. Turn it back on before launch; the app handles both modes.
+
+With confirmation on, sign-up sends an email whose link lands on `/auth/callback`. Supabase's built-in
 email sender is rate-limited (a few emails per hour) and meant for testing; set up custom SMTP
 (Authentication → Emails → SMTP settings) before inviting a whole group.
 
