@@ -13,6 +13,30 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
+## Supabase Auth settings
+
+In the Supabase dashboard → **Authentication → URL Configuration**:
+
+- **Site URL**: `http://localhost:3000` for now (the production URL later).
+- **Redirect URLs**: add `http://localhost:3000/**` (and later `https://<your-domain>/**`).
+
+Sign-up sends a confirmation email whose link lands on `/auth/callback`. Supabase's built-in
+email sender is rate-limited (a few emails per hour) and meant for testing; set up custom SMTP
+(Authentication → Emails → SMTP settings) before inviting a whole group.
+
+## Pages
+
+| Route | What |
+|---|---|
+| `/signup`, `/login` | Email + password auth. `?next=` returns the user where they were going. |
+| `/auth/callback` | Handles email confirmation links. |
+| `/groups` | Your groups; create a group or join with an invite code. |
+| `/join/[code]` | Invite link landing page. |
+| `/g/[slug]` | Group home: players, and the invite link for admins. Non-members get "not found". |
+
+`src/proxy.ts` sends logged-out visitors on `/groups`, `/g/*` and `/join/*` to `/login`; pages check
+the user again on the server (`src/lib/auth.ts`).
+
 ## Supabase clients
 
 | File | Use in |
