@@ -1,0 +1,114 @@
+-- End-to-end test of tenancy, permissions (RLS) and stats views.
+-- Runs in a transaction that is ROLLED BACK: leaves no data behind.
+-- Run: psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/rls_and_stats_test.sql
+-- Every check prints "PASS ..."; the first failure stops with "FAIL ...".
+begin;
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-00000000000a','alice@test.dev','{"name":"Alice"}'),
+ ('00000000-0000-0000-0000-00000000000b','bob@test.dev','{"name":"Bob"}'),
+ ('00000000-0000-0000-0000-00000000000c','carol@test.dev','{"name":"Carol"}'),
+ ('00000000-0000-0000-0000-00000000000d','alice2@test.dev','{"name":"alice"}');
+
+create function pg_temp.act_as(uid uuid) returns void language plpgsql as $$ begin
+  perform set_config('request.jwt.claims', json_build_object('sub',uid,'role','authenticated')::text, true);
+  perform set_config('role','authenticated', true); end $$;
+create function pg_temp.su() returns void language plpgsql as $$ begin
+  perform set_config('role','postgres', true); end $$;
+create function pg_temp.ok(cond boolean, label text) returns void language plpgsql as $$ begin
+  if cond then raise notice 'PASS  %', label; else raise exception 'FAIL  %', label; end if; end $$;
+
+do $$
+declare
+  a uuid := '00000000-0000-0000-0000-00000000000a';
+  b uuid := '00000000-0000-0000-0000-00000000000b';
+  c uuid := '00000000-0000-0000-0000-00000000000c';
+  d uuid := '00000000-0000-0000-0000-00000000000d';
+  ga uuid; gb uuid; code_a text; s1 uuid; t1 uuid; t2 uuid;
+  p_alice uuid; p_bob uuid; p_guest uuid; p_carol uuid; n int; failed boolean;
+begin
+  perform pg_temp.ok((select count(*) from profiles where id in (a,b,c,d)) = 4, 'sign-up creates profiles');
+
+  perform pg_temp.act_as(a); ga := create_group('Alpha Legends');
+  perform pg_temp.act_as(c); gb := create_group('Other FC');
+  perform pg_temp.su();
+  select invite_code into code_a from groups where id = ga;
+  perform pg_temp.ok(exists(select 1 from players where group_id=ga and user_id=a and role='owner'), 'creator becomes owner');
+
+  perform pg_temp.act_as(b);
+  perform pg_temp.ok(join_group(upper(code_a)) = ga, 'join by invite code (case-insensitive)');
+  perform pg_temp.ok(join_group(code_a) = ga, 'joining twice is harmless');
+
+  perform pg_temp.act_as(d); failed := false;
+  begin perform join_group(code_a); exception when unique_violation then failed := true; end;
+  perform pg_temp.ok(failed, 'duplicate name "alice" rejected (case-insensitive)');
+  perform pg_temp.ok(join_group(code_a, 'Ali') = ga, 'join with a different display name works');
+
+  failed := false;
+  begin perform join_group('nope1234'); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'bad invite code rejected');
+
+  -- Isolation: Carol (group B only) sees nothing of group A
+  perform pg_temp.act_as(c);
+  perform pg_temp.ok((select count(*) from groups) = 1, 'carol sees only her own group');
+  perform pg_temp.ok(not exists(select 1 from players where group_id = ga), 'carol cannot see group A players');
+
+  -- Admin (Alice) records a session in A
+  perform pg_temp.act_as(a);
+  select id into p_alice from players where group_id=ga and user_id=a;
+  select id into p_bob   from players where group_id=ga and user_id=b;
+  insert into players (group_id, display_name) values (ga, 'Guest Gary') returning id into p_guest;
+  insert into sessions (group_id, session_date, kickoff_time) values (ga, '2026-12-03', '19:00') returning id into s1;
+  insert into session_teams (group_id, session_id, name, goals_scored) values (ga, s1, 'Bibs', 3) returning id into t1;
+  insert into session_teams (group_id, session_id, name, goals_scored) values (ga, s1, 'Non-bibs', 0) returning id into t2;
+  insert into session_players (group_id, session_id, player_id, team_id, goals, assists) values
+    (ga, s1, p_alice, t1, 2, 1), (ga, s1, p_bob, t1, 1, 1);
+  insert into session_players (group_id, session_id, player_id, team_id, played_as_goalkeeper, saves) values
+    (ga, s1, p_guest, t2, false, 0);
+  update sessions set status='completed', player_of_session_id=p_alice where id=s1;
+  insert into monthly_awards (group_id, month, player_id) values (ga, '2026-12-01', p_alice);
+  perform pg_temp.ok(true, 'admin creates session, teams, stats, awards, guest');
+
+  perform pg_temp.ok((select goals=2 and assists=1 and wins=1 and player_of_session_awards=1 and player_of_month_awards=1
+                      from player_career_stats where player_id=p_alice), 'career stats for Alice correct');
+  perform pg_temp.ok((select result from player_session_stats where player_id=p_guest) = 'L', 'guest gets a loss');
+
+  -- Cross-group protection: Carol is admin of B, tries to use A's player in B's session
+  perform pg_temp.act_as(c);
+  select id into p_carol from players where group_id=gb and user_id=c;
+  failed := false;
+  begin
+    insert into sessions (group_id, session_date) values (gb, '2026-12-04') returning id into s1;
+    insert into session_players (group_id, session_id, player_id) values (gb, s1, p_alice);
+  exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'cannot add another group''s player to a session');
+
+  failed := false;
+  begin insert into sessions (group_id, session_date) values (ga, '2026-12-04');
+  exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'cannot write into a group you are not admin of');
+
+  -- Member (Bob) permissions in A
+  perform pg_temp.act_as(b);
+  perform pg_temp.ok((select count(*) from player_career_stats) = 4, 'member reads group leaderboard');
+  update players set display_name = 'Bobby' where id = p_bob;
+  perform pg_temp.ok(true, 'member renames self');
+  failed := false;
+  begin update players set role='admin' where id = p_bob; exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'member cannot promote self');
+  update players set display_name='Hacked' where id = p_alice;
+  get diagnostics n = row_count;
+  perform pg_temp.ok(n = 0, 'member cannot edit someone else');
+  failed := false;
+  begin update session_players set goals = 99 where player_id = p_bob; get diagnostics n = row_count; failed := (n = 0);
+  exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'member cannot edit stats');
+
+  -- History protection
+  perform pg_temp.act_as(a); failed := false;
+  begin delete from players where id = p_bob; exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'player with history cannot be deleted');
+
+  perform pg_temp.su();
+end $$;
+rollback;
+select 'leftover test users: ' || count(*) from auth.users where email like '%@test.dev';
