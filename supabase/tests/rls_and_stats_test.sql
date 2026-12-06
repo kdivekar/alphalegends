@@ -23,9 +23,11 @@ declare
   b uuid := '00000000-0000-0000-0000-00000000000b';
   c uuid := '00000000-0000-0000-0000-00000000000c';
   d uuid := '00000000-0000-0000-0000-00000000000d';
-  ga uuid; gb uuid; code_a text; s1 uuid; t1 uuid; t2 uuid;
+  ga uuid; gb uuid; code_a text; s1 uuid; s2 uuid; t1 uuid; t2 uuid;
   p_alice uuid; p_bob uuid; p_guest uuid; p_carol uuid; n int; failed boolean;
 begin
+  -- Check deferred FKs immediately so each violation surfaces at its own step.
+  set constraints all immediate;
   perform pg_temp.ok((select count(*) from profiles where id in (a,b,c,d)) = 4, 'sign-up creates profiles');
 
   perform pg_temp.act_as(a); ga := create_group('Alpha Legends');
@@ -103,10 +105,74 @@ begin
   exception when others then failed := true; end;
   perform pg_temp.ok(failed, 'member cannot edit stats');
 
+  -- save_session: one-shot editor save
+  perform pg_temp.act_as(a);
+  insert into sessions (group_id, session_date) values (ga, '2026-12-10') returning id into s2;
+  perform save_session(s2, jsonb_build_object(
+    'session', jsonb_build_object('session_date','2026-12-10','kickoff_time','19:30','venue','Pitch 2',
+                                  'status','completed','player_of_session_id', p_bob),
+    'teams', jsonb_build_array(jsonb_build_object('key','A','name','Reds','goals_scored',1),
+                               jsonb_build_object('key','B','name','Blues','goals_scored',1)),
+    'players', jsonb_build_array(
+      jsonb_build_object('player_id', p_alice, 'team','A', 'goals',1),
+      jsonb_build_object('player_id', p_bob,   'team','B', 'goals',1, 'assists',0),
+      jsonb_build_object('player_id', p_guest, 'team','B', 'played_as_goalkeeper', true, 'saves',4))));
+  perform pg_temp.ok((select count(*) from session_players where session_id=s2) = 3
+                     and (select player_of_session_id from sessions where id=s2) = p_bob
+                     and (select status from sessions where id=s2) = 'completed', 'save_session stores teams, players, POTS, status');
+  perform pg_temp.ok((select result from player_session_stats where session_id=s2 and player_id=p_alice) = 'D', 'save_session draw computed');
+
+  -- re-save: drop the guest, POTS becomes Alice
+  perform save_session(s2, jsonb_build_object(
+    'session', jsonb_build_object('status','completed','player_of_session_id', p_alice),
+    'teams', jsonb_build_array(jsonb_build_object('key','A','name','Reds','goals_scored',2),
+                               jsonb_build_object('key','B','name','Blues','goals_scored',1)),
+    'players', jsonb_build_array(
+      jsonb_build_object('player_id', p_alice, 'team','A', 'goals',2),
+      jsonb_build_object('player_id', p_bob,   'team','B', 'goals',1))));
+  perform pg_temp.ok((select count(*) from session_players where session_id=s2) = 2
+                     and (select count(*) from session_teams where session_id=s2) = 2, 're-save removes dropped player and replaces teams');
+
+  -- Points view (default weights): Alice 2 goals + win = 2*3 + 2 = 8; Bob 1 goal + loss = 3
+  perform pg_temp.ok((select points from player_session_points where session_id=s2 and player_id=p_alice) = 8
+                     and (select points from player_session_points where session_id=s2 and player_id=p_bob) = 3,
+                     'session points use default weights');
+  update groups set rating_weights = rating_weights || '{"goals": 5, "win": 0}' where id = ga;
+  perform pg_temp.ok((select points from player_session_points where session_id=s2 and player_id=p_alice) = 10,
+                     'session points follow the group''s custom weights');
+
+  failed := false;
+  begin perform save_session(s2, jsonb_build_object('session', jsonb_build_object('player_of_session_id', p_guest),
+          'players', jsonb_build_array(jsonb_build_object('player_id', p_alice))));
+  exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'player of the session must have played');
+
+  failed := false;
+  begin perform save_session(s2, jsonb_build_object('session', jsonb_build_object('status','completed'), 'players', '[]'::jsonb));
+  exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'cannot complete a session with no players');
+
+  perform pg_temp.act_as(b); failed := false;
+  begin perform save_session(s2, '{}'::jsonb); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'member cannot save sessions');
+
+  perform pg_temp.act_as(c); failed := false;
+  begin perform save_session(s2, '{}'::jsonb); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'other group cannot save sessions');
+
   -- History protection
   perform pg_temp.act_as(a); failed := false;
   begin delete from players where id = p_bob; exception when others then failed := true; end;
   perform pg_temp.ok(failed, 'player with history cannot be deleted');
+
+  -- An owner can delete a whole group, history and all
+  perform pg_temp.act_as(a);
+  set constraints all deferred;  -- as in a real request: checked at commit
+  delete from groups where id = ga;
+  set constraints all immediate;
+  perform pg_temp.ok(not exists (select 1 from session_players where group_id = ga), 'group delete removes its history');
+  get diagnostics n = row_count;
+  perform pg_temp.ok(n = 1, 'owner deletes group with history');
 
   perform pg_temp.su();
 end $$;
