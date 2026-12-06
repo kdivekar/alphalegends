@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getUser } from "@/lib/auth";
+import { homePath } from "@/lib/home";
 import { signOut } from "@/app/auth-actions";
 
 export const BRAND = "Kickabout";
@@ -29,16 +30,30 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-900/5 bg-white/80 backdrop-blur-md dark:border-white/10 dark:bg-zinc-950/80">
       <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-          <BrandMark />
-          <span>{BRAND}</span>
-        </Link>
+        <Suspense fallback={<BrandLink href="/" />}>
+          <HomeBrandLink />
+        </Suspense>
         <Suspense fallback={null}>
           <UserNav />
         </Suspense>
       </div>
     </header>
   );
+}
+
+function BrandLink({ href }: { href: string }) {
+  return (
+    <Link href={href} className="flex items-center gap-2 font-bold tracking-tight">
+      <BrandMark />
+      <span>{BRAND}</span>
+    </Link>
+  );
+}
+
+/** Logo link: the landing page when signed out, the user's home when signed in. */
+async function HomeBrandLink() {
+  const user = await getUser();
+  return <BrandLink href={user ? await homePath(user.id) : "/"} />;
 }
 
 async function UserNav() {

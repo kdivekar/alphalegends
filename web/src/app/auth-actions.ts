@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/auth";
+import { homePath } from "@/lib/home";
 import { siteUrl } from "@/lib/site-url";
 import type { FormState } from "@/lib/form-state";
 
@@ -38,16 +39,17 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const next = safeNext(formData.get("next"));
+  const requested = formData.get("next");
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     if (error.code === "email_not_confirmed")
       return { error: "Please confirm your email first. Check your inbox for the link." };
     return { error: "Wrong email or password." };
   }
-  redirect(next);
+  // Back to the page that sent them to log in, else their home (their group if they have one).
+  redirect(requested ? safeNext(requested) : await homePath(data.user.id));
 }
 
 export async function signOut() {
