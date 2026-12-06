@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/site-header";
+import { PitchBackground } from "@/components/pitch";
 
 const FEATURES = [
   { icon: "📋", title: "Record every session", text: "Pick who played, split the teams, enter the score and stats from your phone in a minute." },
@@ -11,18 +12,23 @@ const FEATURES = [
 export default function Home() {
   return (
     <main className="flex flex-1 flex-col">
-      <section className="pitch text-white">
-        <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-6 py-20 text-center sm:py-28">
-          <BrandMark className="size-16 ring-4 ring-white/20" />
-          <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">Alpha Legends</h1>
-          <p className="max-w-xl text-lg text-emerald-50/90">
+      <section className="relative isolate overflow-hidden text-white">
+        <PitchBackground className="-z-20" />
+        {/* Shade the grass behind the text so it stays readable */}
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.45),rgb(0_0_0/0.15)_55%,rgb(0_0_0/0.35))]" />
+        <div className="mx-auto flex min-h-[560px] w-full max-w-4xl flex-col items-center justify-center gap-6 px-6 py-20 text-center sm:min-h-[600px]">
+          <BrandMark className="size-16 shadow-xl ring-4 ring-white/30" />
+          <h1 className="text-5xl font-extrabold tracking-tight drop-shadow-[0_2px_12px_rgb(0_0_0/0.5)] sm:text-7xl">
+            Alpha Legends
+          </h1>
+          <p className="max-w-xl text-lg font-medium text-white/95 drop-shadow-[0_1px_6px_rgb(0_0_0/0.6)] sm:text-xl">
             The scoreboard for your weekly football. Track who played, who scored and who was the legend of the night.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link href="/signup" className="rounded-xl bg-white px-6 py-3 font-semibold text-emerald-800 shadow-lg transition hover:bg-emerald-50">
               Get started, it&apos;s free
             </Link>
-            <Link href="/groups" className="rounded-xl px-6 py-3 font-semibold text-white ring-1 ring-white/40 transition hover:bg-white/10">
+            <Link href="/groups" className="rounded-xl bg-black/25 px-6 py-3 font-semibold text-white ring-1 ring-white/60 backdrop-blur-sm transition hover:bg-black/35">
               My groups
             </Link>
           </div>
