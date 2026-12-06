@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { addGuest, deleteSession, saveSession, type SessionPayload } from "@/lib/actions/sessions";
-import { Button, Card, FormMessage, Input, Label } from "@/components/ui";
+import { Avatar, Button, Card, FormMessage, Input, Label } from "@/components/ui";
+import { describe, rankByPoints, ratePlayer, resultFor, type RatingWeights } from "@/lib/rating";
 import type { FormState } from "@/lib/form-state";
 import { STATS, type Player, type Session, type SessionPlayer, type StatKey, type Team } from "@/lib/types";
 
@@ -32,12 +33,14 @@ export function SessionEditor({
   teams: initialTeams,
   roster: initialRoster,
   entries,
+  weights,
 }: {
   slug: string;
   session: Session;
   teams: Team[];
   roster: Player[];
   entries: SessionPlayer[];
+  weights: RatingWeights;
 }) {
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState<FormState>();
@@ -115,6 +118,19 @@ export function SessionEditor({
         .filter((k) => teams[k].goals !== goalsFromStats(k))
         .map((k) => ({ k, name: teams[k].name || `Team ${k}`, score: teams[k].goals, fromStats: goalsFromStats(k) }))
     : [];
+
+  // Live player-of-the-session points from the current stats, teams and score.
+  const ranking = rankByPoints(
+    attending.map((id) => {
+      const r = rows[id];
+      const other: TeamKey | null = r.team === "A" ? "B" : r.team === "B" ? "A" : null;
+      const result = r.team && other ? resultFor(teams[r.team].goals, teams[other].goals) : null;
+      const cleanSheet = r.gk && !!other && teams[other].goals === 0;
+      return { id, goals: r.goals, assists: r.assists, rating: ratePlayer({ ...r, result, cleanSheet }, weights) };
+    }),
+  );
+  const suggested = ranking[0] && ranking[0].rating.points > 0 ? ranking[0] : null;
+  const tiedTop = suggested ? ranking.filter((x) => x.rating.points === suggested.rating.points).length > 1 : false;
 
   function onAddGuest() {
     setGuestError(undefined);
@@ -364,21 +380,52 @@ export function SessionEditor({
         )}
       </Card>
 
-      {/* Player of the session + notes */}
+      {/* Player of the session */}
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="pots">⭐ Player of the session</Label>
+          <select id="pots" value={pots} onChange={(e) => setPots(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950">
+            <option value="">Not chosen yet</option>
+            {attending.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+          </select>
+        </div>
+
+        {ranking.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/50">
+            <p className="text-sm font-medium">
+              Suggested by stats{tiedTop && <span className="font-normal text-amber-700 dark:text-amber-400"> · tie at the top, your call</span>}
+            </p>
+            <ol className="flex flex-col gap-1.5">
+              {ranking.slice(0, 3).map((x, i) => (
+                <li key={x.id} className="flex items-center gap-2.5 text-sm">
+                  <span className="w-5 text-center">{["🥇", "🥈", "🥉"][i]}</span>
+                  <Avatar name={nameOf(x.id)} size="xs" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{nameOf(x.id)} <span className="tabular-nums text-zinc-500">· {x.rating.points} pts</span></p>
+                    <p className="truncate text-xs text-zinc-500">{describe(x.rating)}</p>
+                  </div>
+                  {pots === x.id ? (
+                    <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">✓ Picked</span>
+                  ) : (
+                    <button type="button" onClick={() => setPots(x.id)}
+                      className="rounded-lg px-2 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/40 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950">
+                      Pick
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {!suggested && <p className="text-xs text-zinc-500">Enter stats, teams and the score to get a suggestion.</p>}
+            <p className="text-xs text-zinc-500">Points can be changed in group Settings.</p>
+          </div>
+        )}
+      </Card>
+
       <Card>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pots">⭐ Player of the session</Label>
-            <select id="pots" value={pots} onChange={(e) => setPots(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950">
-              <option value="">Not chosen yet</option>
-              {attending.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="notes">Notes</Label>
-            <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="notes">Notes</Label>
+          <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
         </div>
       </Card>
 

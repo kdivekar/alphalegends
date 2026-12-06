@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getGroupContext } from "@/lib/group";
 import type { FormState } from "@/lib/form-state";
+import { WEIGHT_FIELDS, WEIGHT_MAX, WEIGHT_MIN } from "@/lib/rating";
 
 const BUCKET = "group-logos";
 
@@ -60,4 +61,19 @@ export async function renameMe(slug: string, _prev: FormState, formData: FormDat
   }
   revalidatePath(`/g/${slug}`, "layout");
   return { message: "Your name is updated." };
+}
+
+export async function updateRatingWeights(slug: string, weights: Record<string, number>): Promise<FormState> {
+  const { supabase, group } = await requireAdmin(slug);
+  const clean: Record<string, number> = {};
+  for (const { key, label } of WEIGHT_FIELDS) {
+    const v = weights[key];
+    if (!Number.isInteger(v) || v < WEIGHT_MIN || v > WEIGHT_MAX)
+      return { error: `${label} points must be a whole number from ${WEIGHT_MIN} to ${WEIGHT_MAX}.` };
+    clean[key] = v;
+  }
+  const { error } = await supabase.from("groups").update({ rating_weights: clean }).eq("id", group.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/g/${slug}`, "layout");
+  return { message: "Points saved. Suggestions and session pages use them straight away." };
 }

@@ -28,7 +28,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
         <Link href={`/g/${slug}/sessions/${id}`} className="text-sm text-zinc-500 hover:underline">← Back to session</Link>
         <h1 className="text-2xl font-bold">Edit session · {formatDate(session.session_date)}</h1>
       </div>
-      <SessionEditor slug={slug} session={session} teams={teams} roster={roster} entries={entries} />
+      <SessionEditor slug={slug} session={session} teams={teams} roster={roster} entries={entries} weights={ctx.weights} />
     </>
   );
 }

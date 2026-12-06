@@ -8,6 +8,7 @@ import { TEAM_BADGE } from "@/components/team-colors";
 import { STATUS_STYLES, statusLabel } from "@/components/status-badge";
 import { FinishSessionButton } from "@/components/finish-session-button";
 import { STATS, type SessionPlayer } from "@/lib/types";
+import { describe, ratePlayer, resultFor, type Rating } from "@/lib/rating";
 
 export default function SessionPage({ params }: PageProps<"/g/[slug]/sessions/[id]">) {
   return (
@@ -25,8 +26,23 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const { session, teams, entries, roster } = await loadSession(ctx, id);
   const name = (pid: string) => roster.find((p) => p.id === pid)?.display_name ?? "?";
   const pots = session.player_of_session_id;
+
+  // Player-of-the-session points with the group's weights.
+  const ratings = new Map<string, Rating>(
+    entries.map((e) => {
+      const team = teams.find((t) => t.id === e.team_id);
+      const others = teams.filter((t) => t.id !== e.team_id);
+      const oppMax = others.length ? Math.max(...others.map((t) => t.goals_scored)) : null;
+      const conceded = others.reduce((n, t) => n + t.goals_scored, 0);
+      const result = team && oppMax !== null ? resultFor(team.goals_scored, oppMax) : null;
+      return [e.player_id, ratePlayer({ ...e, result, cleanSheet: !!team && e.played_as_goalkeeper && conceded === 0 }, ctx.weights)];
+    }),
+  );
+  const ratingOf = (e: SessionPlayer) => ratings.get(e.player_id)?.points ?? 0;
+
+  // Within each team: most points first.
   const byTeam = (teamId: string | null) =>
-    entries.filter((e) => e.team_id === teamId).sort((a, b) => b.goals - a.goals || name(a.player_id).localeCompare(name(b.player_id)));
+    entries.filter((e) => e.team_id === teamId).sort((a, b) => (ratingOf(b) - ratingOf(a)) || b.goals - a.goals || name(a.player_id).localeCompare(name(b.player_id)));
   const unassigned = byTeam(null);
 
   return (
@@ -95,8 +111,8 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
         <Card><p className="text-zinc-500">No players recorded yet.{ctx.isAdmin ? " Tap Edit to add who played." : ""}</p></Card>
       ) : (
         <>
-          {teams.map((t, i) => <StatsTable key={t.id} slug={slug} colorIndex={i} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
-          {unassigned.length > 0 && <StatsTable slug={slug} title={teams.length ? "No team" : "Players"} rows={unassigned} name={name} pots={pots} />}
+          {teams.map((t, i) => <StatsTable key={t.id} slug={slug} ratings={ratings} colorIndex={i} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
+          {unassigned.length > 0 && <StatsTable slug={slug} ratings={ratings} title={teams.length ? "No team" : "Players"} rows={unassigned} name={name} pots={pots} />}
         </>
       )}
 
@@ -105,7 +121,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   );
 }
 
-function StatsTable({ slug, title, rows, name, pots, colorIndex }: { colorIndex?: number; slug: string; title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
+function StatsTable({ slug, title, rows, name, pots, colorIndex, ratings }: { ratings: Map<string, Rating>; colorIndex?: number; slug: string; title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
   if (!rows.length) return null;
   return (
     <Card className="overflow-x-auto">
@@ -119,6 +135,7 @@ function StatsTable({ slug, title, rows, name, pots, colorIndex }: { colorIndex?
           <tr className="text-left text-zinc-500">
             <th className="py-1 pr-2 font-medium">Player</th>
             {STATS.map((s) => <th key={s.key} title={s.label} className="px-2 py-1 text-right font-medium">{s.short}</th>)}
+            <th title="Player-of-the-session points" className="py-1 pl-2 text-right font-medium">Pts</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -134,6 +151,11 @@ function StatsTable({ slug, title, rows, name, pots, colorIndex }: { colorIndex?
               {STATS.map((s) => (
                 <td key={s.key} className={`px-2 py-2 text-right tabular-nums ${r[s.key] ? "font-semibold" : "text-zinc-300 dark:text-zinc-600"}`}>{r[s.key]}</td>
               ))}
+              <td title={describe(ratings.get(r.player_id) ?? { points: 0, parts: [] })} className="py-2 pl-2 text-right">
+                <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-bold tabular-nums text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  {ratings.get(r.player_id)?.points ?? 0}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>

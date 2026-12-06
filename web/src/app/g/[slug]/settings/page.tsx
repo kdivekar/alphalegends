@@ -6,6 +6,7 @@ import { Card, SectionTitle } from "@/components/ui";
 import { InviteCard } from "@/components/invite-card";
 import { LogoUploader } from "./logo-uploader";
 import { RenameGroupForm, RenameMeForm, ResetInviteButton } from "./forms";
+import { WeightsForm } from "./weights-form";
 
 export const metadata: Metadata = { title: "Group settings · Alpha Legends" };
 
@@ -21,7 +22,7 @@ export default function SettingsPage({ params }: PageProps<"/g/[slug]/settings">
 
 async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { group, me, isAdmin } = await getGroupContext(slug, `/g/${slug}/settings`);
+  const { group, me, isAdmin, weights } = await getGroupContext(slug, `/g/${slug}/settings`);
 
   return (
     <>
@@ -44,6 +45,14 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           <Card className="flex flex-col gap-4">
             <SectionTitle>Group name</SectionTitle>
             <RenameGroupForm slug={slug} name={group.name} />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <SectionTitle>Player of the session points</SectionTitle>
+            <p className="text-sm text-zinc-500">
+              Each player earns points from their stats in a session. The editor suggests the top scorer as player of
+              the session; you still make the final pick.
+            </p>
+            <WeightsForm slug={slug} weights={weights} />
           </Card>
           <InviteCard code={group.invite_code} />
           <Card className="flex flex-col gap-3">
