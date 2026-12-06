@@ -133,6 +133,14 @@ begin
   perform pg_temp.ok((select count(*) from session_players where session_id=s2) = 2
                      and (select count(*) from session_teams where session_id=s2) = 2, 're-save removes dropped player and replaces teams');
 
+  -- Points view (default weights): Alice 2 goals + win = 2*3 + 2 = 8; Bob 1 goal + loss = 3
+  perform pg_temp.ok((select points from player_session_points where session_id=s2 and player_id=p_alice) = 8
+                     and (select points from player_session_points where session_id=s2 and player_id=p_bob) = 3,
+                     'session points use default weights');
+  update groups set rating_weights = rating_weights || '{"goals": 5, "win": 0}' where id = ga;
+  perform pg_temp.ok((select points from player_session_points where session_id=s2 and player_id=p_alice) = 10,
+                     'session points follow the group''s custom weights');
+
   failed := false;
   begin perform save_session(s2, jsonb_build_object('session', jsonb_build_object('player_of_session_id', p_guest),
           'players', jsonb_build_array(jsonb_build_object('player_id', p_alice))));

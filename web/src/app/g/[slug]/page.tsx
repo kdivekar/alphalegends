@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getGroupContext } from "@/lib/group";
-import { formatTime } from "@/lib/format";
+import { formatMonthLong, formatTime, monthToParam } from "@/lib/format";
+import { loadMonths } from "@/lib/months";
 import { Avatar, Card, GroupLogo, SectionTitle } from "@/components/ui";
 import { InviteCard } from "@/components/invite-card";
 import { STATUS_STYLES, statusLabel } from "@/components/status-badge";
@@ -27,6 +28,7 @@ type CareerRow = {
   saves: number;
   wins: number;
   player_of_session_awards: number;
+  points: number;
 };
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -43,9 +45,10 @@ export default function GroupPage({ params }: PageProps<"/g/[slug]">) {
 
 async function Group({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { supabase, group, me, isAdmin } = await getGroupContext(slug);
+  const ctx = await getGroupContext(slug);
+  const { supabase, group, me, isAdmin } = ctx;
 
-  const [{ data: sessions }, { data: career }, { data: players }, { count: completedCount }] = await Promise.all([
+  const [{ data: sessions }, { data: careerStats }, { data: players }, { count: completedCount }, { data: careerPoints }, { months }] = await Promise.all([
     supabase
       .from("sessions")
       .select("id, session_date, kickoff_time, venue, status, session_teams(name, goals_scored), session_players!session_players_group_id_session_id_fkey(count)")
@@ -59,14 +62,24 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
       .select("player_id, display_name, appearances, goals, assists, saves, wins, player_of_session_awards")
       .eq("group_id", group.id)
       .gt("appearances", 0)
-      .returns<CareerRow[]>(),
+      .returns<Omit<CareerRow, "points">[]>(),
     supabase
       .from("players").select("id, display_name, role, user_id, is_active")
       .eq("group_id", group.id).order("display_name").returns<Player[]>(),
     supabase
       .from("sessions").select("id", { count: "exact", head: true })
       .eq("group_id", group.id).eq("status", "completed"),
+    supabase.from("player_career_points").select("player_id, points").eq("group_id", group.id)
+      .returns<{ player_id: string; points: number }[]>(),
+    loadMonths(ctx),
   ]);
+  const pointsByPlayer = new Map((careerPoints ?? []).map((r) => [r.player_id, r.points]));
+  const career: CareerRow[] | null = careerStats
+    ? (careerStats as Omit<CareerRow, "points">[]).map((c) => ({ ...c, points: pointsByPlayer.get(c.player_id) ?? 0 }))
+    : null;
+  const latestMonth = months[0];
+  const monthWinner = latestMonth?.standings.find((r) => r.player_id === latestMonth.winnerId);
+  const monthLeader = latestMonth?.standings[0];
 
   const appearances = new Map((career ?? []).map((c) => [c.player_id, c.appearances]));
   const totalGoals = (career ?? []).reduce((n, c) => n + c.goals, 0);
@@ -111,6 +124,24 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
         </dl>
       </section>
 
+      {/* Player of the month */}
+      {latestMonth && (monthWinner ?? monthLeader) && (
+        <Link href={`/g/${slug}/months/${monthToParam(latestMonth.month)}`}
+          className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-violet-100 to-fuchsia-50 p-4 ring-1 ring-violet-200 transition hover:ring-violet-400 dark:from-violet-950 dark:to-zinc-900 dark:ring-violet-900">
+          <Avatar name={(monthWinner ?? monthLeader)!.display_name} size="lg" className="ring-4 ring-violet-300/60" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-violet-800 dark:text-violet-300">
+              🏅 {monthWinner ? "Player of the month" : "Leading the month"} · {formatMonthLong(latestMonth.month)}
+            </p>
+            <p className="truncate text-2xl font-bold tracking-tight">{(monthWinner ?? monthLeader)!.display_name}</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {(monthWinner ?? monthLeader)!.points} pts{!monthWinner && isAdmin ? " · tap to award" : ""}
+            </p>
+          </div>
+          <span className="shrink-0 text-sm text-violet-700 dark:text-violet-300">All months →</span>
+        </Link>
+      )}
+
       {/* Recent sessions */}
       <section className="flex flex-col gap-3">
         <SectionTitle>Recent sessions</SectionTitle>
@@ -132,12 +163,12 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
         <section className="flex flex-col gap-3">
           <SectionTitle aside="All time">Leaderboards</SectionTitle>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Leaderboard title="Most points" icon="💯" rows={career} stat="points" slug={slug} />
             <Leaderboard title="Top scorers" icon="⚽" rows={career} stat="goals" slug={slug} />
             <Leaderboard title="Most assists" icon="🎯" rows={career} stat="assists" slug={slug} />
             <Leaderboard title="Player of the session" icon="⭐" rows={career} stat="player_of_session_awards" slug={slug} />
-            <Leaderboard title="Most saves" icon="🧤" rows={career} stat="saves" slug={slug} />
             <Leaderboard title="Most wins" icon="🏆" rows={career} stat="wins" slug={slug} />
-            <Leaderboard title="Most appearances" icon="📅" rows={career} stat="appearances" slug={slug} />
+            <Leaderboard title="Most saves" icon="🧤" rows={career} stat="saves" slug={slug} />
           </div>
         </section>
       )}

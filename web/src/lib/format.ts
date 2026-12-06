@@ -18,3 +18,12 @@ export function formatTime(time: string | null) {
 export function formatMonth(isoDate: string) {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short", year: "numeric" });
 }
+
+/** "2026-12-01" -> "December 2026" */
+export function formatMonthLong(isoDate: string) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+}
+
+/** "2026-12-01" <-> "2026-12" for URLs. */
+export const monthToParam = (isoDate: string) => isoDate.slice(0, 7);
+export const paramToMonth = (param: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? `${param}-01` : null);
