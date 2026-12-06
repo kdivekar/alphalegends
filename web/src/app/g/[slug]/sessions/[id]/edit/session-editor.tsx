@@ -9,6 +9,21 @@ import { STATS, type Player, type Session, type SessionPlayer, type StatKey, typ
 type TeamKey = "A" | "B";
 type Row = { team: TeamKey | null; gk: boolean } & Record<StatKey, number>;
 
+const TEAM_STYLE: Record<TeamKey, { on: string; badge: string }> = {
+  A: { on: "border-sky-600 bg-sky-600 text-white", badge: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300" },
+  B: { on: "border-orange-500 bg-orange-500 text-white", badge: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+};
+
+/** Fisher–Yates shuffle (new array). */
+function shuffle<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 const emptyRow = (): Row => ({ team: null, gk: false, goals: 0, assists: 0, saves: 0, blocks: 0, own_goals: 0 });
 
 export function SessionEditor({
@@ -103,7 +118,23 @@ export function SessionEditor({
     });
   }
 
+  function randomSplit() {
+    const ids = shuffle(attending);
+    setRows((r) => {
+      const next = { ...r };
+      ids.forEach((id, i) => { next[id] = { ...next[id], team: i % 2 === 0 ? "A" : "B" }; });
+      return next;
+    });
+  }
+
+  const unassigned = attending.filter((id) => !rows[id].team);
+  const teamCount = (k: TeamKey) => attending.filter((id) => rows[id].team === k).length;
+
   function onSave() {
+    if (completed && unassigned.length > 0) {
+      const names = unassigned.map(nameOf).join(", ");
+      if (!confirm(`${names} ${unassigned.length === 1 ? "has" : "have"} no team, so their win/draw/loss won't be counted. Save anyway?`)) return;
+    }
     const payload: SessionPayload = {
       session: {
         session_date: date,
@@ -183,10 +214,62 @@ export function SessionEditor({
         {guestError && <p className="mt-2 text-sm text-red-600">{guestError}</p>}
       </Card>
 
-      {/* Teams & score */}
+      {/* Pick teams */}
+      <Card>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Pick teams</h2>
+          <button type="button" onClick={randomSplit} disabled={attending.length < 2}
+            className="text-sm text-emerald-700 underline disabled:opacity-40 dark:text-emerald-400">
+            🎲 Random split
+          </button>
+        </div>
+        <p className="mb-4 text-sm text-zinc-500">Teams decide each player&apos;s win, draw or loss.</p>
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          {(["A", "B"] as TeamKey[]).map((k) => (
+            <div key={k} className="flex flex-col gap-1">
+              <Input aria-label={`Team ${k} name`} value={teams[k].name} maxLength={30}
+                onChange={(e) => setTeams((t) => ({ ...t, [k]: { ...t[k], name: e.target.value } }))} />
+              <span className={`self-start rounded-full px-2 py-0.5 text-xs font-medium ${TEAM_STYLE[k].badge}`}>
+                {teamCount(k)} {teamCount(k) === 1 ? "player" : "players"}
+              </span>
+            </div>
+          ))}
+        </div>
+        {attending.length === 0 ? (
+          <p className="text-zinc-500">Pick who played first.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {attending.map((id) => {
+              const r = rows[id];
+              return (
+                <li key={id} className="flex items-center justify-between gap-3">
+                  <span className={`truncate ${r.team ? "" : "text-zinc-500"}`}>{nameOf(id)}</span>
+                  <div className="flex shrink-0 gap-2" role="group" aria-label={`Team for ${nameOf(id)}`}>
+                    {(["A", "B"] as TeamKey[]).map((k) => (
+                      <button key={k} type="button" aria-pressed={r.team === k}
+                        onClick={() => update(id, { team: r.team === k ? null : k })}
+                        className={`w-24 truncate rounded-lg border px-2 py-1.5 text-sm font-medium transition sm:w-32 ${r.team === k
+                          ? TEAM_STYLE[k].on : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"}`}>
+                        {teams[k].name || `Team ${k}`}
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {unassigned.length > 0 && attending.length > 0 && (
+          <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">
+            {unassigned.length} {unassigned.length === 1 ? "player has" : "players have"} no team yet.
+          </p>
+        )}
+      </Card>
+
+      {/* Score */}
       <Card>
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Teams & score</h2>
+          <h2 className="text-lg font-semibold">Final score</h2>
           <button type="button" onClick={scoreFromStats} className="text-sm text-emerald-700 underline dark:text-emerald-400">
             Calculate from player goals
           </button>
@@ -194,13 +277,17 @@ export function SessionEditor({
         <div className="grid grid-cols-2 gap-4">
           {(["A", "B"] as TeamKey[]).map((k) => (
             <div key={k} className="flex flex-col items-center gap-2">
-              <Input aria-label={`Team ${k} name`} value={teams[k].name} maxLength={30}
-                onChange={(e) => setTeams((t) => ({ ...t, [k]: { ...t[k], name: e.target.value } }))} />
+              <span className={`max-w-full truncate rounded-full px-3 py-1 text-sm font-medium ${TEAM_STYLE[k].badge}`}>
+                {teams[k].name || `Team ${k}`}
+              </span>
               <Stepper label={`${teams[k].name} score`} value={teams[k].goals} big
                 onChange={(v) => setTeams((t) => ({ ...t, [k]: { ...t[k], goals: v } }))} />
             </div>
           ))}
         </div>
+        <p className="mt-3 text-center text-sm text-zinc-500">
+          {teams.A.goals === teams.B.goals ? "Draw" : `${(teams.A.goals > teams.B.goals ? teams.A : teams.B).name} win`}
+        </p>
       </Card>
 
       {/* Player stats */}
@@ -217,15 +304,13 @@ export function SessionEditor({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{nameOf(id)}</span>
                     <div className="flex items-center gap-3">
-                      <div className="flex overflow-hidden rounded-lg border border-zinc-300 text-sm dark:border-zinc-700" role="group" aria-label="Team">
-                        {(["A", "B"] as TeamKey[]).map((k) => (
-                          <button key={k} type="button" aria-pressed={r.team === k}
-                            onClick={() => update(id, { team: r.team === k ? null : k })}
-                            className={`max-w-28 truncate px-3 py-1 ${r.team === k ? "bg-emerald-600 text-white" : ""}`}>
-                            {teams[k].name}
-                          </button>
-                        ))}
-                      </div>
+                      {r.team ? (
+                        <span className={`max-w-32 truncate rounded-full px-2 py-0.5 text-xs font-medium ${TEAM_STYLE[r.team].badge}`}>
+                          {teams[r.team].name || `Team ${r.team}`}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-amber-700 dark:text-amber-400">no team</span>
+                      )}
                       <label className="flex items-center gap-1.5 text-sm">
                         <input type="checkbox" checked={r.gk} onChange={(e) => update(id, { gk: e.target.checked })}
                           className="size-4 accent-emerald-600" />
