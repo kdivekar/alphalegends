@@ -5,7 +5,8 @@ import { loadSession } from "@/lib/sessions";
 import { formatDate, formatTime } from "@/lib/format";
 import { Avatar, Card, GroupLogo } from "@/components/ui";
 import { TEAM_BADGE } from "@/components/team-colors";
-import { STATUS_STYLES } from "@/components/status-badge";
+import { STATUS_STYLES, statusLabel } from "@/components/status-badge";
+import { FinishSessionButton } from "@/components/finish-session-button";
 import { STATS, type SessionPlayer } from "@/lib/types";
 
 export default function SessionPage({ params }: PageProps<"/g/[slug]/sessions/[id]">) {
@@ -41,7 +42,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${STATUS_STYLES[session.status]}`}>{session.status}</span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${STATUS_STYLES[session.status]}`}>{statusLabel(session.status, entries.length)}</span>
           {ctx.isAdmin && (
             <Link href={`/g/${slug}/sessions/${id}/edit`} className="rounded-xl bg-emerald-600 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-700">
               ✏️ Edit
@@ -49,6 +50,18 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
           )}
         </div>
       </div>
+
+      {session.status !== "completed" && entries.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-900">
+          <div>
+            <p className="font-semibold text-amber-900 dark:text-amber-200">📝 Draft: not counted in stats yet</p>
+            <p className="text-sm text-amber-800/90 dark:text-amber-300/90">
+              The results are saved, but leaderboards and player pages only include finished sessions.
+            </p>
+          </div>
+          {ctx.isAdmin && <FinishSessionButton slug={slug} sessionId={id} />}
+        </div>
+      )}
 
       {teams.length >= 2 && (
         <section className="pitch flex items-center justify-around gap-2 rounded-3xl px-4 py-6 text-center text-white shadow-lg">

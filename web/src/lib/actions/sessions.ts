@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { getGroupContext } from "@/lib/group";
 import type { FormState } from "@/lib/form-state";
 import type { Player, SessionStatus, StatKey } from "@/lib/types";
@@ -88,4 +89,17 @@ export async function addGuest(slug: string, name: string): Promise<{ error?: st
     return { error: error.message };
   }
   return { player: data };
+}
+
+/** Mark a draft session as finished so it counts in stats. */
+export async function finishSession(slug: string, sessionId: string): Promise<FormState> {
+  const { supabase, group } = await requireAdmin(slug);
+  const { count } = await supabase.from("session_players")
+    .select("player_id", { count: "exact", head: true }).eq("session_id", sessionId);
+  if (!count) return { error: "Add the players who played before finishing the session." };
+  const { error } = await supabase.from("sessions").update({ status: "completed" })
+    .eq("id", sessionId).eq("group_id", group.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/g/${slug}`, "layout");
+  return { message: "Session finished. It now counts in stats." };
 }

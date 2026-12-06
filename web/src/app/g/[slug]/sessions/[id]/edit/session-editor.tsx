@@ -47,7 +47,7 @@ export function SessionEditor({
   const [time, setTime] = useState(session.kickoff_time?.slice(0, 5) ?? "");
   const [venue, setVenue] = useState(session.venue ?? "");
   const [notes, setNotes] = useState(session.notes ?? "");
-  const [completed, setCompleted] = useState(session.status === "completed");
+  const wasFinished = session.status === "completed";
 
   // --- teams (UI supports two)
   const [teams, setTeams] = useState<Record<TeamKey, { name: string; goals: number }>>(() => ({
@@ -140,7 +140,8 @@ export function SessionEditor({
   const unassigned = attending.filter((id) => !rows[id].team);
   const teamCount = (k: TeamKey) => attending.filter((id) => rows[id].team === k).length;
 
-  function onSave() {
+  function onSave(finish: boolean) {
+    const completed = finish;
     if (completed && scoreMismatches.length > 0) {
       const lines = scoreMismatches.map((m) => `• ${m.name}: score ${m.score}, player goals add up to ${m.fromStats}`).join("\n");
       if (!confirm(`The score doesn't match the players' goals:\n${lines}\n\nSave anyway?`)) return;
@@ -155,7 +156,7 @@ export function SessionEditor({
         kickoff_time: time,
         venue,
         notes,
-        status: completed ? "completed" : session.status === "cancelled" ? "cancelled" : "scheduled",
+        status: completed ? "completed" : "scheduled",
         player_of_session_id: pots || null,
       },
       teams: (["A", "B"] as TeamKey[]).map((k) => ({ key: k, name: teams[k].name.trim(), goals_scored: teams[k].goals })),
@@ -183,7 +184,7 @@ export function SessionEditor({
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-24">
+    <div className="flex flex-col gap-6 pb-44 sm:pb-24">
       {/* Details */}
       <Card>
         <h2 className="mb-4 text-lg font-semibold">Details</h2>
@@ -387,15 +388,33 @@ export function SessionEditor({
       </button>
 
       {/* Sticky save bar */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} className="size-4 accent-emerald-600" />
-            Session finished: count it in stats
-          </label>
-          <div className="flex items-center gap-3">
-            <FormMessage state={state} />
-            <Button type="button" onClick={onSave} disabled={pending}>{pending ? "Saving…" : "Save session"}</Button>
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-sm text-zinc-500">
+            {wasFinished ? "✓ Finished: counted in stats" : "Draft: not counted in stats until you finish it"}
+          </p>
+          <FormMessage state={state} />
+          <div className="flex gap-2">
+            {wasFinished ? (
+              <>
+                <Button type="button" variant="secondary" disabled={pending} className="flex-1 sm:flex-none"
+                  onClick={() => { if (confirm("Move this session back to draft? It will stop counting in stats.")) onSave(false); }}>
+                  Back to draft
+                </Button>
+                <Button type="button" disabled={pending} className="flex-1 sm:flex-none" onClick={() => onSave(true)}>
+                  {pending ? "Saving…" : "Save changes"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="secondary" disabled={pending} className="flex-1 sm:flex-none" onClick={() => onSave(false)}>
+                  {pending ? "Saving…" : "Save draft"}
+                </Button>
+                <Button type="button" disabled={pending} className="flex-1 sm:flex-none" onClick={() => onSave(true)}>
+                  {pending ? "Saving…" : "Finish & count in stats"}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>

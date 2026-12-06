@@ -4,7 +4,7 @@ import { getGroupContext } from "@/lib/group";
 import { formatTime } from "@/lib/format";
 import { Avatar, Card, GroupLogo, SectionTitle } from "@/components/ui";
 import { InviteCard } from "@/components/invite-card";
-import { STATUS_STYLES } from "@/components/status-badge";
+import { STATUS_STYLES, statusLabel } from "@/components/status-badge";
 import { TEAM_TEXT } from "@/components/team-colors";
 import type { Player, SessionStatus } from "@/lib/types";
 
@@ -174,7 +174,9 @@ function SessionItem({ slug, s }: { slug: string; s: SessionRow }) {
   const month = d.toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" });
   const weekday = d.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long" });
   const [a, b] = s.session_teams;
-  const showScore = a && b && s.status === "completed";
+  const playerCount = s.session_players[0]?.count ?? 0;
+  const showScore = a && b && playerCount > 0 && s.status !== "cancelled";
+  const finished = s.status === "completed";
 
   return (
     <li>
@@ -193,13 +195,14 @@ function SessionItem({ slug, s }: { slug: string; s: SessionRow }) {
         {showScore ? (
           <div className="flex shrink-0 items-center gap-2 text-right text-sm">
             <span className={`hidden max-w-24 truncate font-medium sm:inline ${TEAM_TEXT[0]}`}>{a.name}</span>
-            <span className="rounded-lg bg-zinc-900 px-2.5 py-1 font-bold tabular-nums text-white dark:bg-zinc-100 dark:text-zinc-900">
+            <span className={`rounded-lg px-2.5 py-1 font-bold tabular-nums ${finished ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"}`}>
               {a.goals_scored} – {b.goals_scored}
             </span>
             <span className={`hidden max-w-24 truncate font-medium sm:inline ${TEAM_TEXT[1]}`}>{b.name}</span>
+            {!finished && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[s.status]}`}>Draft</span>}
           </div>
         ) : (
-          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium capitalize ${STATUS_STYLES[s.status]}`}>{s.status}</span>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[s.status]}`}>{statusLabel(s.status, playerCount)}</span>
         )}
       </Link>
     </li>
