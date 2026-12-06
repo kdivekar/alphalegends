@@ -1,0 +1,303 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { addGuest, deleteSession, saveSession, type SessionPayload } from "@/lib/actions/sessions";
+import { Button, Card, FormMessage, Input, Label } from "@/components/ui";
+import type { FormState } from "@/lib/form-state";
+import { STATS, type Player, type Session, type SessionPlayer, type StatKey, type Team } from "@/lib/types";
+
+type TeamKey = "A" | "B";
+type Row = { team: TeamKey | null; gk: boolean } & Record<StatKey, number>;
+
+const emptyRow = (): Row => ({ team: null, gk: false, goals: 0, assists: 0, saves: 0, blocks: 0, own_goals: 0 });
+
+export function SessionEditor({
+  slug,
+  session,
+  teams: initialTeams,
+  roster: initialRoster,
+  entries,
+}: {
+  slug: string;
+  session: Session;
+  teams: Team[];
+  roster: Player[];
+  entries: SessionPlayer[];
+}) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<FormState>();
+
+  // --- details
+  const [date, setDate] = useState(session.session_date);
+  const [time, setTime] = useState(session.kickoff_time?.slice(0, 5) ?? "");
+  const [venue, setVenue] = useState(session.venue ?? "");
+  const [notes, setNotes] = useState(session.notes ?? "");
+  const [completed, setCompleted] = useState(session.status === "completed");
+
+  // --- teams (UI supports two)
+  const [teams, setTeams] = useState<Record<TeamKey, { name: string; goals: number }>>(() => ({
+    A: { name: initialTeams[0]?.name ?? "Team A", goals: initialTeams[0]?.goals_scored ?? 0 },
+    B: { name: initialTeams[1]?.name ?? "Team B", goals: initialTeams[1]?.goals_scored ?? 0 },
+  }));
+  const teamKeyById = useMemo(() => {
+    const m = new Map<string, TeamKey>();
+    if (initialTeams[0]) m.set(initialTeams[0].id, "A");
+    if (initialTeams[1]) m.set(initialTeams[1].id, "B");
+    return m;
+  }, [initialTeams]);
+
+  // --- attendance + stats
+  const [roster, setRoster] = useState(initialRoster);
+  const [rows, setRows] = useState<Record<string, Row>>(() =>
+    Object.fromEntries(
+      entries.map((e) => [
+        e.player_id,
+        {
+          team: (e.team_id && teamKeyById.get(e.team_id)) || null,
+          gk: e.played_as_goalkeeper,
+          goals: e.goals, assists: e.assists, saves: e.saves, blocks: e.blocks, own_goals: e.own_goals,
+        },
+      ]),
+    ),
+  );
+  const [pots, setPots] = useState(session.player_of_session_id ?? "");
+  const [guestName, setGuestName] = useState("");
+  const [guestError, setGuestError] = useState<string>();
+
+  const nameOf = (id: string) => roster.find((p) => p.id === id)?.display_name ?? "?";
+  const attending = roster.filter((p) => rows[p.id]).map((p) => p.id);
+  const selectable = roster.filter((p) => p.is_active || rows[p.id]);
+
+  function toggle(id: string) {
+    setRows((r) => {
+      const next = { ...r };
+      if (next[id]) delete next[id];
+      else next[id] = emptyRow();
+      return next;
+    });
+    if (pots === id) setPots("");
+  }
+
+  function update(id: string, patch: Partial<Row>) {
+    setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
+  }
+
+  function scoreFromStats() {
+    const score = (k: TeamKey) => {
+      const other: TeamKey = k === "A" ? "B" : "A";
+      return Object.values(rows).reduce(
+        (sum, r) => sum + (r.team === k ? r.goals : 0) + (r.team === other ? r.own_goals : 0), 0);
+    };
+    setTeams((t) => ({ A: { ...t.A, goals: score("A") }, B: { ...t.B, goals: score("B") } }));
+  }
+
+  function onAddGuest() {
+    setGuestError(undefined);
+    startTransition(async () => {
+      const res = await addGuest(slug, guestName);
+      if (res.error || !res.player) return setGuestError(res.error);
+      const guest = res.player;
+      setRoster((r) => [...r, guest].sort((a, b) => a.display_name.localeCompare(b.display_name)));
+      setRows((r) => ({ ...r, [guest.id]: emptyRow() }));
+      setGuestName("");
+    });
+  }
+
+  function onSave() {
+    const payload: SessionPayload = {
+      session: {
+        session_date: date,
+        kickoff_time: time,
+        venue,
+        notes,
+        status: completed ? "completed" : session.status === "cancelled" ? "cancelled" : "scheduled",
+        player_of_session_id: pots || null,
+      },
+      teams: (["A", "B"] as TeamKey[]).map((k) => ({ key: k, name: teams[k].name.trim(), goals_scored: teams[k].goals })),
+      players: attending.map((id) => {
+        const r = rows[id];
+        return {
+          player_id: id, team: r.team, played_as_goalkeeper: r.gk,
+          goals: r.goals, assists: r.assists, saves: r.saves, blocks: r.blocks, own_goals: r.own_goals,
+        };
+      }),
+    };
+    setState(undefined);
+    startTransition(async () => {
+      const res = await saveSession(slug, session.id, payload);
+      if (res?.error) setState(res);
+    });
+  }
+
+  function onDelete() {
+    if (!confirm("Delete this session and all its stats? This can't be undone.")) return;
+    startTransition(async () => {
+      const res = await deleteSession(slug, session.id);
+      if (res?.error) setState(res);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-6 pb-24">
+      {/* Details */}
+      <Card>
+        <h2 className="mb-4 text-lg font-semibold">Details</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="date">Date</Label>
+            <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="time">Kick-off</Label>
+            <Input id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="venue">Venue</Label>
+            <Input id="venue" value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Optional" />
+          </div>
+        </div>
+      </Card>
+
+      {/* Attendance */}
+      <Card>
+        <h2 className="mb-1 text-lg font-semibold">Who played? <span className="text-zinc-500">({attending.length})</span></h2>
+        <p className="mb-4 text-sm text-zinc-500">Tap to add or remove players.</p>
+        <div className="flex flex-wrap gap-2">
+          {selectable.map((p) => {
+            const on = !!rows[p.id];
+            return (
+              <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on}
+                className={`rounded-full border px-3 py-1.5 text-sm transition ${on
+                  ? "border-emerald-600 bg-emerald-600 text-white"
+                  : "border-zinc-300 hover:border-emerald-600 dark:border-zinc-700"}`}>
+                {on ? "✓ " : ""}{p.display_name}{p.user_id ? "" : " (guest)"}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex gap-2">
+          <Input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Add a guest player…" maxLength={30}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (guestName.trim()) onAddGuest(); } }} />
+          <Button type="button" variant="secondary" onClick={onAddGuest} disabled={pending || !guestName.trim()}>Add</Button>
+        </div>
+        {guestError && <p className="mt-2 text-sm text-red-600">{guestError}</p>}
+      </Card>
+
+      {/* Teams & score */}
+      <Card>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Teams & score</h2>
+          <button type="button" onClick={scoreFromStats} className="text-sm text-emerald-700 underline dark:text-emerald-400">
+            Calculate from player goals
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          {(["A", "B"] as TeamKey[]).map((k) => (
+            <div key={k} className="flex flex-col items-center gap-2">
+              <Input aria-label={`Team ${k} name`} value={teams[k].name} maxLength={30}
+                onChange={(e) => setTeams((t) => ({ ...t, [k]: { ...t[k], name: e.target.value } }))} />
+              <Stepper label={`${teams[k].name} score`} value={teams[k].goals} big
+                onChange={(v) => setTeams((t) => ({ ...t, [k]: { ...t[k], goals: v } }))} />
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Player stats */}
+      <Card>
+        <h2 className="mb-4 text-lg font-semibold">Player stats</h2>
+        {attending.length === 0 ? (
+          <p className="text-zinc-500">Pick who played first.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
+            {attending.map((id) => {
+              const r = rows[id];
+              return (
+                <li key={id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{nameOf(id)}</span>
+                    <div className="flex items-center gap-3">
+                      <div className="flex overflow-hidden rounded-lg border border-zinc-300 text-sm dark:border-zinc-700" role="group" aria-label="Team">
+                        {(["A", "B"] as TeamKey[]).map((k) => (
+                          <button key={k} type="button" aria-pressed={r.team === k}
+                            onClick={() => update(id, { team: r.team === k ? null : k })}
+                            className={`max-w-28 truncate px-3 py-1 ${r.team === k ? "bg-emerald-600 text-white" : ""}`}>
+                            {teams[k].name}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="flex items-center gap-1.5 text-sm">
+                        <input type="checkbox" checked={r.gk} onChange={(e) => update(id, { gk: e.target.checked })}
+                          className="size-4 accent-emerald-600" />
+                        GK
+                      </label>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {STATS.map((s) => (
+                      <Stepper key={s.key} label={s.label} value={r[s.key]} onChange={(v) => update(id, { [s.key]: v })} />
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      {/* Player of the session + notes */}
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pots">⭐ Player of the session</Label>
+            <select id="pots" value={pots} onChange={(e) => setPots(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950">
+              <option value="">Not chosen yet</option>
+              {attending.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="notes">Notes</Label>
+            <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+          </div>
+        </div>
+      </Card>
+
+      <button type="button" onClick={onDelete} disabled={pending}
+        className="self-start text-sm text-red-600 underline disabled:opacity-60">
+        Delete session
+      </button>
+
+      {/* Sticky save bar */}
+      <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} className="size-4 accent-emerald-600" />
+            Session finished: count it in stats
+          </label>
+          <div className="flex items-center gap-3">
+            <FormMessage state={state} />
+            <Button type="button" onClick={onSave} disabled={pending}>{pending ? "Saving…" : "Save session"}</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stepper({ label, value, onChange, big = false }: { label: string; value: number; onChange: (v: number) => void; big?: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      {!big && <span className="text-xs text-zinc-500">{label}</span>}
+      <div className="flex items-center gap-1">
+        <button type="button" aria-label={`${label} minus one`} onClick={() => onChange(Math.max(0, value - 1))}
+          className={`rounded-lg border border-zinc-300 font-bold leading-none dark:border-zinc-700 ${big ? "size-10 text-xl" : "size-8"}`}>−</button>
+        <span aria-label={label} className={`text-center tabular-nums ${big ? "w-12 text-3xl font-bold" : "w-7 font-semibold"} ${value ? "" : "text-zinc-400"}`}>
+          {value}
+        </span>
+        <button type="button" aria-label={`${label} plus one`} onClick={() => onChange(Math.min(99, value + 1))}
+          className={`rounded-lg border border-zinc-300 font-bold leading-none dark:border-zinc-700 ${big ? "size-10 text-xl" : "size-8"}`}>+</button>
+      </div>
+    </div>
+  );
+}
