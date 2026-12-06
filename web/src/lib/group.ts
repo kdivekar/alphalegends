@@ -14,7 +14,7 @@ export const getGroupContext = cache(async (slug: string, nextPath?: string) => 
   const supabase = await createClient();
 
   const { data: group } = await supabase
-    .from("groups").select("id, name, slug, invite_code").eq("slug", slug).maybeSingle();
+    .from("groups").select("id, name, slug, invite_code, logo_url").eq("slug", slug).maybeSingle();
   if (!group) notFound();
 
   const { data: me } = await supabase
@@ -26,7 +26,7 @@ export const getGroupContext = cache(async (slug: string, nextPath?: string) => 
   return {
     user,
     supabase,
-    group: group as { id: string; name: string; slug: string; invite_code: string },
+    group: group as { id: string; name: string; slug: string; invite_code: string; logo_url: string | null },
     me,
     isAdmin: me.role === "owner" || me.role === "admin",
   };

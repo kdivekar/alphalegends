@@ -3,13 +3,14 @@ import Link from "next/link";
 import { getGroupContext } from "@/lib/group";
 import { loadSession } from "@/lib/sessions";
 import { formatDate, formatTime } from "@/lib/format";
-import { Card } from "@/components/ui";
+import { Avatar, Card, GroupLogo } from "@/components/ui";
+import { TEAM_BADGE } from "@/components/team-colors";
 import { STATUS_STYLES } from "@/components/status-badge";
 import { STATS, type SessionPlayer } from "@/lib/types";
 
 export default function SessionPage({ params }: PageProps<"/g/[slug]/sessions/[id]">) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6">
       <Suspense fallback={<p className="text-zinc-500">Loading session…</p>}>
         <Content params={params} />
       </Suspense>
@@ -31,42 +32,57 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={`/g/${slug}`} className="text-sm text-zinc-500 hover:underline">← {ctx.group.name}</Link>
-          <h1 className="text-2xl font-bold">{formatDate(session.session_date)}</h1>
+          <Link href={`/g/${slug}`} className="flex items-center gap-2 text-sm text-zinc-500 hover:underline">
+            <GroupLogo name={ctx.group.name} url={ctx.group.logo_url} size="xs" className="rounded-md" /> {ctx.group.name}
+          </Link>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">{formatDate(session.session_date)}</h1>
           <p className="text-zinc-500">
             {[formatTime(session.kickoff_time), session.venue].filter(Boolean).join(" · ") || " "}
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[session.status]}`}>{session.status}</span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${STATUS_STYLES[session.status]}`}>{session.status}</span>
           {ctx.isAdmin && (
-            <Link href={`/g/${slug}/sessions/${id}/edit`} className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
-              Edit
+            <Link href={`/g/${slug}/sessions/${id}/edit`} className="rounded-xl bg-emerald-600 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-700">
+              ✏️ Edit
             </Link>
           )}
         </div>
       </div>
 
       {teams.length >= 2 && (
-        <Card className="flex items-center justify-around text-center">
-          <div className="flex-1"><p className="font-medium">{teams[0].name}</p><p className="text-5xl font-bold tabular-nums">{teams[0].goals_scored}</p></div>
-          <span className="text-2xl text-zinc-400">–</span>
-          <div className="flex-1"><p className="font-medium">{teams[1].name}</p><p className="text-5xl font-bold tabular-nums">{teams[1].goals_scored}</p></div>
-        </Card>
+        <section className="pitch flex items-center justify-around gap-2 rounded-3xl px-4 py-6 text-center text-white shadow-lg">
+          {[0, 1].map((i) => (
+            <div key={teams[i].id} className={`flex-1 ${i === 1 ? "order-3" : ""}`}>
+              <p className="truncate text-sm font-semibold uppercase tracking-wider text-emerald-50/90">{teams[i].name}</p>
+              <p className="text-6xl font-bold tabular-nums drop-shadow">{teams[i].goals_scored}</p>
+              {session.status === "completed" && (
+                <p className="text-xs font-medium uppercase tracking-wider text-emerald-100/80">
+                  {teams[0].goals_scored === teams[1].goals_scored ? "Draw" : teams[i].goals_scored > teams[1 - i].goals_scored ? "Winners" : "\u00a0"}
+                </p>
+              )}
+            </div>
+          ))}
+          <span className="order-2 text-3xl font-light text-white/60">–</span>
+        </section>
       )}
 
       {pots && (
-        <Card className="text-center">
-          <p className="text-sm text-zinc-500">⭐ Player of the session</p>
-          <Link href={`/g/${slug}/players/${pots}`} className="text-2xl font-bold hover:underline">{name(pots)}</Link>
-        </Card>
+        <Link href={`/g/${slug}/players/${pots}`}
+          className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-amber-100 to-yellow-50 p-4 ring-1 ring-amber-200 transition hover:ring-amber-400 dark:from-amber-950 dark:to-zinc-900 dark:ring-amber-900">
+          <Avatar name={name(pots)} size="lg" className="ring-4 ring-amber-300/60" />
+          <div>
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">⭐ Player of the session</p>
+            <p className="text-2xl font-bold tracking-tight">{name(pots)}</p>
+          </div>
+        </Link>
       )}
 
       {entries.length === 0 ? (
         <Card><p className="text-zinc-500">No players recorded yet.{ctx.isAdmin ? " Tap Edit to add who played." : ""}</p></Card>
       ) : (
         <>
-          {teams.map((t) => <StatsTable key={t.id} slug={slug} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
+          {teams.map((t, i) => <StatsTable key={t.id} slug={slug} colorIndex={i} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
           {unassigned.length > 0 && <StatsTable slug={slug} title={teams.length ? "No team" : "Players"} rows={unassigned} name={name} pots={pots} />}
         </>
       )}
@@ -76,11 +92,15 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   );
 }
 
-function StatsTable({ slug, title, rows, name, pots }: { slug: string; title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
+function StatsTable({ slug, title, rows, name, pots, colorIndex }: { colorIndex?: number; slug: string; title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
   if (!rows.length) return null;
   return (
     <Card className="overflow-x-auto">
-      <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+        {colorIndex !== undefined && <span className={`rounded-full px-2.5 py-0.5 text-sm ${TEAM_BADGE[colorIndex]}`}>{title}</span>}
+        {colorIndex === undefined && title}
+        <span className="text-sm font-normal text-zinc-500">{rows.length} players</span>
+      </h2>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-zinc-500">
@@ -92,7 +112,9 @@ function StatsTable({ slug, title, rows, name, pots }: { slug: string; title: st
           {rows.map((r) => (
             <tr key={r.player_id}>
               <td className="py-2 pr-2">
-                <Link href={`/g/${slug}/players/${r.player_id}`} className="hover:underline">{name(r.player_id)}</Link>
+                <Link href={`/g/${slug}/players/${r.player_id}`} className="inline-flex items-center gap-2 hover:underline">
+                  <Avatar name={name(r.player_id)} size="xs" />{name(r.player_id)}
+                </Link>
                 {r.played_as_goalkeeper && <span className="ml-1.5 rounded bg-zinc-100 px-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">GK</span>}
                 {pots === r.player_id && <span className="ml-1.5" title="Player of the session">⭐</span>}
               </td>

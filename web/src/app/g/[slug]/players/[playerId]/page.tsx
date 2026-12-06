@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGroupContext } from "@/lib/group";
 import { formatDate, formatMonth } from "@/lib/format";
-import { Card } from "@/components/ui";
+import { Avatar, Card, GroupLogo } from "@/components/ui";
 import { STATS, type Player } from "@/lib/types";
 
 type Career = {
@@ -34,7 +34,7 @@ const RESULT_STYLES = {
 
 export default function PlayerPage({ params }: PageProps<"/g/[slug]/players/[playerId]">) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6">
       <Suspense fallback={<p className="text-zinc-500">Loading player…</p>}>
         <Content params={params} />
       </Suspense>
@@ -75,35 +75,40 @@ async function Content({ params }: { params: Promise<{ slug: string; playerId: s
 
   return (
     <>
-      <div>
-        <Link href={`/g/${slug}`} className="text-sm text-zinc-500 hover:underline">← {group.name}</Link>
-        <h1 className="text-3xl font-bold">{player.display_name}</h1>
-        <p className="text-zinc-500">
-          {player.user_id ? player.role : "guest"}
-          {player.id === me.id && " · you"}
-          {!player.is_active && " · inactive"}
-          {c?.first_session && ` · playing since ${formatDate(c.first_session)}`}
-        </p>
-      </div>
+      <section className="pitch flex items-center gap-4 rounded-3xl p-5 text-white shadow-lg sm:p-6">
+        <Avatar name={player.display_name} size="xl" className="ring-4 ring-white/25" />
+        <div className="min-w-0">
+          <Link href={`/g/${slug}`} className="flex items-center gap-1.5 text-sm text-emerald-100/90 hover:underline">
+            <GroupLogo name={group.name} url={group.logo_url} size="xs" className="rounded-md" /> {group.name}
+          </Link>
+          <h1 className="truncate text-3xl font-bold tracking-tight">{player.display_name}</h1>
+          <p className="text-sm text-emerald-100/90">
+            {player.user_id ? player.role : "guest"}
+            {player.id === me.id && " · you"}
+            {!player.is_active && " · inactive"}
+            {c?.first_session && ` · playing since ${formatDate(c.first_session)}`}
+          </p>
+        </div>
+      </section>
 
       {!c || c.appearances === 0 ? (
         <Card><p className="text-zinc-500">No completed sessions yet. Stats appear here after their first game.</p></Card>
       ) : (
         <>
           {/* Awards + record */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card className="text-center">
-              <p className="text-sm text-zinc-500">⭐ Player of the session</p>
-              <p className="text-3xl font-bold">{c.player_of_session_awards}</p>
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
+            <Card className="px-2 bg-gradient-to-br from-amber-50 to-white text-center dark:from-amber-950/50 dark:to-zinc-900">
+              <p className="text-xs text-zinc-500 sm:text-sm">⭐ <span className="hidden sm:inline">Player of the session</span><span className="sm:hidden">POTS</span></p>
+              <p className="text-2xl font-bold sm:text-3xl">{c.player_of_session_awards}</p>
             </Card>
-            <Card className="text-center">
-              <p className="text-sm text-zinc-500">🏅 Player of the month</p>
-              <p className="text-3xl font-bold">{c.player_of_month_awards}</p>
+            <Card className="px-2 bg-gradient-to-br from-violet-50 to-white text-center dark:from-violet-950/50 dark:to-zinc-900">
+              <p className="text-xs text-zinc-500 sm:text-sm">🏅 <span className="hidden sm:inline">Player of the month</span><span className="sm:hidden">POTM</span></p>
+              <p className="text-2xl font-bold sm:text-3xl">{c.player_of_month_awards}</p>
             </Card>
-            <Card className="text-center">
-              <p className="text-sm text-zinc-500">W – D – L</p>
-              <p className="text-3xl font-bold tabular-nums">{c.wins}–{c.draws}–{c.losses}</p>
-              {c.win_pct !== null && <p className="text-sm text-zinc-500">{c.win_pct}% wins</p>}
+            <Card className="px-2 text-center">
+              <p className="text-xs text-zinc-500 sm:text-sm">W – D – L</p>
+              <p className="text-2xl font-bold tabular-nums sm:text-3xl">{c.wins}–{c.draws}–{c.losses}</p>
+              {c.win_pct !== null && <p className="text-xs text-zinc-500 sm:text-sm">{c.win_pct}% wins</p>}
             </Card>
           </div>
 
@@ -112,7 +117,7 @@ async function Content({ params }: { params: Promise<{ slug: string; playerId: s
             <h2 className="mb-4 text-lg font-semibold">Career</h2>
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {tiles.map(([label, value]) => (
-                <div key={label}>
+                <div key={label} className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
                   <dt className="text-sm text-zinc-500">{label}</dt>
                   <dd className="text-2xl font-bold tabular-nums">{value}</dd>
                 </div>
@@ -130,7 +135,7 @@ async function Content({ params }: { params: Promise<{ slug: string; playerId: s
                     <th className="py-1 pr-2 font-medium">Month</th>
                     <th className="px-2 py-1 text-right font-medium" title="Appearances">Apps</th>
                     {STATS.map((s) => <th key={s.key} title={s.label} className="px-2 py-1 text-right font-medium">{s.short}</th>)}
-                    <th className="px-2 py-1 text-right font-medium">W-D-L</th>
+                    <th className="whitespace-nowrap px-2 py-1 text-right font-medium">W-D-L</th>
                     <th className="px-2 py-1 text-right font-medium" title="Player of the session">⭐</th>
                   </tr>
                 </thead>
@@ -170,7 +175,7 @@ async function Content({ params }: { params: Promise<{ slug: string; playerId: s
                   <tr key={g.session_id}>
                     <td className="py-2 pr-2 whitespace-nowrap">
                       <Link href={`/g/${slug}/sessions/${g.session_id}`} className="hover:underline">
-                        {formatDate(g.session_date)}
+                        {formatDate(g.session_date, { year: false })}
                       </Link>
                       {g.is_player_of_session && <span className="ml-1.5" title="Player of the session">⭐</span>}
                       {g.played_as_goalkeeper && <span className="ml-1.5 rounded bg-zinc-100 px-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">GK</span>}

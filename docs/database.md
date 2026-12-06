@@ -151,6 +151,15 @@ The yearly or season view comes from `player_session_stats` filtered by date.
 | Group owner | Delete the group (cascades everything). |
 | Anonymous | Nothing. |
 
+## Group logos (Storage)
+
+- `groups.logo_url` holds the public URL of the current logo (null = initials badge).
+- Supabase Storage bucket `group-logos`: public read, max 1 MB, PNG/JPEG/WebP only (no SVG).
+  Files live at `<group_id>/logo-<timestamp>.webp`; only that group's admins can upload, replace or
+  delete (`group_id_from_path()` + `is_group_admin()` policies on `storage.objects`).
+- The app resizes images to 512 px WebP in the browser before upload, and deletes older files.
+- Deleting a group does **not** delete its files in Storage; remove them via the Storage API first.
+
 ## Known gaps
 
 - An admin can demote or unlink the owner. Fine among friends, but a product would need an

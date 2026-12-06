@@ -7,7 +7,7 @@ import { NewSessionForm } from "./new-session-form";
 
 export default function NewSessionPage({ params }: PageProps<"/g/[slug]/sessions/new">) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-6 p-6">
+    <main className="mx-auto flex w-full max-w-md flex-col gap-6 p-4 sm:p-6">
       <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
         <Content params={params} />
       </Suspense>
