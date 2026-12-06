@@ -1,10 +1,15 @@
-# Alpha Legends
+# Kickabout
+
+<img src="docs/brand/kickabout-mark.svg" width="64" alt="Kickabout logo: a K kicking a football">
 
 Track weekly football sessions: who played, goals, assists, saves, player of the session,
 player of the month, and all-time leaderboards.
 
 Multi-tenant: any group can sign up, create their own group, and invite their players.
 Each group's data is fully separate.
+
+The repo is still called `alphalegends` after the first group that used it.
+Brand: mark in `docs/brand/kickabout-mark.svg` (also `web/src/app/icon.svg`), green #10b981 → #047857.
 
 ## Repo layout
 

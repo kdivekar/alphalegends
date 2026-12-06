@@ -4,7 +4,7 @@ import { Card } from "@/components/ui";
 import { BrandMark } from "@/components/site-header";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Log in · Alpha Legends" };
+export const metadata: Metadata = { title: "Log in · Kickabout" };
 
 export default function LoginPage() {
   return (

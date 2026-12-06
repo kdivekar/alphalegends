@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Card, GroupLogo } from "@/components/ui";
 import { CreateGroupForm, JoinGroupForm } from "./forms";
 
-export const metadata: Metadata = { title: "Your groups · Alpha Legends" };
+export const metadata: Metadata = { title: "Your groups · Kickabout" };
 
 type Membership = { role: string; display_name: string; groups: { name: string; slug: string; logo_url: string | null } };
 

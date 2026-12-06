@@ -3,13 +3,23 @@ import Link from "next/link";
 import { getUser } from "@/lib/auth";
 import { signOut } from "@/app/auth-actions";
 
+export const BRAND = "Kickabout";
+
+/**
+ * Kickabout mark: a "K" whose lower leg has just kicked a football.
+ * Same artwork as app/icon.svg and docs/brand/kickabout-mark.svg; the green
+ * tile is drawn with CSS so no SVG gradient id can clash between instances.
+ */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
   return (
-    <span aria-hidden className={`inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-800 text-white shadow-sm ${className}`}>
-      <svg viewBox="0 0 24 24" className="size-[60%]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7.5l3.2 2.3-1.2 3.8h-4l-1.2-3.8z" fill="currentColor" stroke="none" />
-        <path d="M12 7.5V3.3M15.2 9.8l4-1.3M14 13.6l2.5 3.4M10 13.6l-2.5 3.4M8.8 9.8l-4-1.3" />
+    <span aria-hidden className={`inline-block overflow-hidden rounded-[23%] bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-sm ${className}`}>
+      <svg viewBox="0 0 64 64" className="size-full">
+        <g stroke="#fff" strokeWidth="7" strokeLinecap="round" fill="none">
+          <path d="M18 12V52" /><path d="M40 12L20 32" /><path d="M23 31L32.5 41.5" />
+        </g>
+        <circle cx="44.5" cy="46" r="10.5" fill="#fff" />
+        <path d="M44.5 40.6l5.1 3.7-1.95 6h-6.3l-1.95-6z" fill="#065f46" />
+        <path d="M44.5 40.6V35.8M49.6 44.3L54.4 42.8M47.65 50.3L50.6 54.3M41.35 50.3L38.4 54.3M39.4 44.3L34.6 42.8" stroke="#065f46" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     </span>
   );
@@ -21,7 +31,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
           <BrandMark />
-          <span>Alpha Legends</span>
+          <span>{BRAND}</span>
         </Link>
         <Suspense fallback={null}>
           <UserNav />

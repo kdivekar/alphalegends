@@ -8,7 +8,7 @@ import { LogoUploader } from "./logo-uploader";
 import { RenameGroupForm, RenameMeForm, ResetInviteButton } from "./forms";
 import { WeightsForm } from "./weights-form";
 
-export const metadata: Metadata = { title: "Group settings · Alpha Legends" };
+export const metadata: Metadata = { title: "Group settings · Kickabout" };
 
 export default function SettingsPage({ params }: PageProps<"/g/[slug]/settings">) {
   return (

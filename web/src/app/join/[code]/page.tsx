@@ -5,7 +5,7 @@ import { Card } from "@/components/ui";
 import { BrandMark } from "@/components/site-header";
 import { JoinGroupForm } from "@/app/groups/forms";
 
-export const metadata: Metadata = { title: "Join a group · Alpha Legends" };
+export const metadata: Metadata = { title: "Join a group · Kickabout" };
 
 export default function JoinPage({ params }: PageProps<"/join/[code]">) {
   return (

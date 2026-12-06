@@ -14,7 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Alpha Legends",
+  title: "Kickabout",
+  applicationName: "Kickabout",
   description: "Weekly football stats, leaderboards and awards",
 };
 

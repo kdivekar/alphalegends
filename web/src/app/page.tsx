@@ -19,7 +19,7 @@ export default function Home() {
         <div className="mx-auto flex min-h-[560px] w-full max-w-4xl flex-col items-center justify-center gap-6 px-6 py-20 text-center sm:min-h-[600px]">
           <BrandMark className="size-16 shadow-xl ring-4 ring-white/30" />
           <h1 className="text-5xl font-extrabold tracking-tight drop-shadow-[0_2px_12px_rgb(0_0_0/0.5)] sm:text-7xl">
-            Alpha Legends
+            Kickabout
           </h1>
           <p className="max-w-xl text-lg font-medium text-white/95 drop-shadow-[0_1px_6px_rgb(0_0_0/0.6)] sm:text-xl">
             The scoreboard for your weekly football. Track who played, who scored and who was the legend of the night.

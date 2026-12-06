@@ -1,4 +1,4 @@
-# Alpha Legends — web app
+# Kickabout — web app
 
 Next.js 16 (App Router, Cache Components) + Tailwind + Supabase.
 
