@@ -97,14 +97,24 @@ export function SessionEditor({
     setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
   }
 
+  /** A team's score according to player stats: its players' goals + the other team's own goals. */
+  const goalsFromStats = (k: TeamKey) => {
+    const other: TeamKey = k === "A" ? "B" : "A";
+    return Object.values(rows).reduce(
+      (sum, r) => sum + (r.team === k ? r.goals : 0) + (r.team === other ? r.own_goals : 0), 0);
+  };
+
   function scoreFromStats() {
-    const score = (k: TeamKey) => {
-      const other: TeamKey = k === "A" ? "B" : "A";
-      return Object.values(rows).reduce(
-        (sum, r) => sum + (r.team === k ? r.goals : 0) + (r.team === other ? r.own_goals : 0), 0);
-    };
-    setTeams((t) => ({ A: { ...t.A, goals: score("A") }, B: { ...t.B, goals: score("B") } }));
+    setTeams((t) => ({ A: { ...t.A, goals: goalsFromStats("A") }, B: { ...t.B, goals: goalsFromStats("B") } }));
   }
+
+  // Only compare once players are in teams; before that every goal is "unassigned".
+  const anyTeamAssigned = Object.values(rows).some((r) => r.team);
+  const scoreMismatches = anyTeamAssigned
+    ? (["A", "B"] as TeamKey[])
+        .filter((k) => teams[k].goals !== goalsFromStats(k))
+        .map((k) => ({ k, name: teams[k].name || `Team ${k}`, score: teams[k].goals, fromStats: goalsFromStats(k) }))
+    : [];
 
   function onAddGuest() {
     setGuestError(undefined);
@@ -131,6 +141,10 @@ export function SessionEditor({
   const teamCount = (k: TeamKey) => attending.filter((id) => rows[id].team === k).length;
 
   function onSave() {
+    if (completed && scoreMismatches.length > 0) {
+      const lines = scoreMismatches.map((m) => `• ${m.name}: score ${m.score}, player goals add up to ${m.fromStats}`).join("\n");
+      if (!confirm(`The score doesn't match the players' goals:\n${lines}\n\nSave anyway?`)) return;
+    }
     if (completed && unassigned.length > 0) {
       const names = unassigned.map(nameOf).join(", ");
       if (!confirm(`${names} ${unassigned.length === 1 ? "has" : "have"} no team, so their win/draw/loss won't be counted. Save anyway?`)) return;
@@ -288,6 +302,25 @@ export function SessionEditor({
         <p className="mt-3 text-center text-sm text-zinc-500">
           {teams.A.goals === teams.B.goals ? "Draw" : `${(teams.A.goals > teams.B.goals ? teams.A : teams.B).name} win`}
         </p>
+        {scoreMismatches.length > 0 ? (
+          <div role="status" className="mt-4 flex flex-col gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-900">
+            <p className="font-medium">⚠️ Score and player goals don&apos;t match</p>
+            <ul className="list-disc pl-5">
+              {scoreMismatches.map((m) => (
+                <li key={m.k}>
+                  {m.name}: score is <b>{m.score}</b>, but player goals add up to <b>{m.fromStats}</b>
+                  {m.score > m.fromStats ? ` (${m.score - m.fromStats} goal${m.score - m.fromStats === 1 ? "" : "s"} not credited to anyone)` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-amber-800/80 dark:text-amber-300/80">A team&apos;s score = its players&apos; goals + own goals by the other team.</p>
+            <button type="button" onClick={scoreFromStats} className="self-start rounded-lg bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700">
+              Fix score from player goals
+            </button>
+          </div>
+        ) : anyTeamAssigned && (teams.A.goals > 0 || teams.B.goals > 0) ? (
+          <p className="mt-2 text-center text-sm text-emerald-700 dark:text-emerald-400">✓ Matches the players&apos; goals</p>
+        ) : null}
       </Card>
 
       {/* Player stats */}
