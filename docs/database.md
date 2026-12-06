@@ -128,6 +128,7 @@ player-of-the-month count.**
 - Player of the session must have played in that session.
 - Only `completed` sessions count towards stats.
 - Players with history can't be deleted; set `is_active = false` to hide them from pickers instead.
+  (Checked at commit, so deleting a whole group with its history still works.)
 - Only group admins can change a player's role, active flag or linked login.
 
 ## Views (read these from the app, always filtered by `group_id`)

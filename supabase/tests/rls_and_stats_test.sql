@@ -26,6 +26,8 @@ declare
   ga uuid; gb uuid; code_a text; s1 uuid; s2 uuid; t1 uuid; t2 uuid;
   p_alice uuid; p_bob uuid; p_guest uuid; p_carol uuid; n int; failed boolean;
 begin
+  -- Check deferred FKs immediately so each violation surfaces at its own step.
+  set constraints all immediate;
   perform pg_temp.ok((select count(*) from profiles where id in (a,b,c,d)) = 4, 'sign-up creates profiles');
 
   perform pg_temp.act_as(a); ga := create_group('Alpha Legends');
@@ -154,6 +156,15 @@ begin
   perform pg_temp.act_as(a); failed := false;
   begin delete from players where id = p_bob; exception when others then failed := true; end;
   perform pg_temp.ok(failed, 'player with history cannot be deleted');
+
+  -- An owner can delete a whole group, history and all
+  perform pg_temp.act_as(a);
+  set constraints all deferred;  -- as in a real request: checked at commit
+  delete from groups where id = ga;
+  set constraints all immediate;
+  perform pg_temp.ok(not exists (select 1 from session_players where group_id = ga), 'group delete removes its history');
+  get diagnostics n = row_count;
+  perform pg_temp.ok(n = 1, 'owner deletes group with history');
 
   perform pg_temp.su();
 end $$;
