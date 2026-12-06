@@ -58,7 +58,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
       {pots && (
         <Card className="text-center">
           <p className="text-sm text-zinc-500">⭐ Player of the session</p>
-          <p className="text-2xl font-bold">{name(pots)}</p>
+          <Link href={`/g/${slug}/players/${pots}`} className="text-2xl font-bold hover:underline">{name(pots)}</Link>
         </Card>
       )}
 
@@ -66,8 +66,8 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
         <Card><p className="text-zinc-500">No players recorded yet.{ctx.isAdmin ? " Tap Edit to add who played." : ""}</p></Card>
       ) : (
         <>
-          {teams.map((t) => <StatsTable key={t.id} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
-          {unassigned.length > 0 && <StatsTable title={teams.length ? "No team" : "Players"} rows={unassigned} name={name} pots={pots} />}
+          {teams.map((t) => <StatsTable key={t.id} slug={slug} title={t.name} rows={byTeam(t.id)} name={name} pots={pots} />)}
+          {unassigned.length > 0 && <StatsTable slug={slug} title={teams.length ? "No team" : "Players"} rows={unassigned} name={name} pots={pots} />}
         </>
       )}
 
@@ -76,7 +76,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   );
 }
 
-function StatsTable({ title, rows, name, pots }: { title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
+function StatsTable({ slug, title, rows, name, pots }: { slug: string; title: string; rows: SessionPlayer[]; name: (id: string) => string; pots: string | null }) {
   if (!rows.length) return null;
   return (
     <Card className="overflow-x-auto">
@@ -92,7 +92,7 @@ function StatsTable({ title, rows, name, pots }: { title: string; rows: SessionP
           {rows.map((r) => (
             <tr key={r.player_id}>
               <td className="py-2 pr-2">
-                {name(r.player_id)}
+                <Link href={`/g/${slug}/players/${r.player_id}`} className="hover:underline">{name(r.player_id)}</Link>
                 {r.played_as_goalkeeper && <span className="ml-1.5 rounded bg-zinc-100 px-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">GK</span>}
                 {pots === r.player_id && <span className="ml-1.5" title="Player of the session">⭐</span>}
               </td>

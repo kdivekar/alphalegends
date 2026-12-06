@@ -13,3 +13,8 @@ export function formatDate(isoDate: string, opts: { year?: boolean } = { year: t
 export function formatTime(time: string | null) {
   return time ? time.slice(0, 5) : null;
 }
+
+/** "2026-12-01" -> "Dec 2026" */
+export function formatMonth(isoDate: string) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short", year: "numeric" });
+}

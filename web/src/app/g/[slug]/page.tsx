@@ -119,12 +119,12 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Leaderboards <span className="text-sm font-normal text-zinc-500">· all time</span></h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Leaderboard title="⚽ Top scorers" rows={career} stat="goals" />
-            <Leaderboard title="🅰️ Most assists" rows={career} stat="assists" />
-            <Leaderboard title="⭐ Player of the session" rows={career} stat="player_of_session_awards" />
-            <Leaderboard title="🧤 Most saves" rows={career} stat="saves" />
-            <Leaderboard title="🏆 Most wins" rows={career} stat="wins" />
-            <Leaderboard title="📅 Most appearances" rows={career} stat="appearances" />
+            <Leaderboard title="⚽ Top scorers" rows={career} stat="goals" slug={slug} />
+            <Leaderboard title="🅰️ Most assists" rows={career} stat="assists" slug={slug} />
+            <Leaderboard title="⭐ Player of the session" rows={career} stat="player_of_session_awards" slug={slug} />
+            <Leaderboard title="🧤 Most saves" rows={career} stat="saves" slug={slug} />
+            <Leaderboard title="🏆 Most wins" rows={career} stat="wins" slug={slug} />
+            <Leaderboard title="📅 Most appearances" rows={career} stat="appearances" slug={slug} />
           </div>
         </section>
       )}
@@ -135,7 +135,7 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {players?.map((p) => (
             <li key={p.id} className="flex items-center justify-between py-2">
-              <span className={p.is_active ? "" : "text-zinc-400 line-through"}>{p.display_name}</span>
+              <Link href={`/g/${slug}/players/${p.id}`} className={`hover:underline ${p.is_active ? "" : "text-zinc-400 line-through"}`}>{p.display_name}</Link>
               <span className="text-xs uppercase tracking-wide text-zinc-500">
                 {appearances.get(p.id) ?? 0} apps · {p.user_id ? p.role : "guest"}
               </span>
@@ -149,7 +149,7 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
   );
 }
 
-function Leaderboard({ title, rows, stat }: { title: string; rows: CareerRow[]; stat: keyof CareerRow }) {
+function Leaderboard({ title, rows, stat, slug }: { title: string; rows: CareerRow[]; stat: keyof CareerRow; slug: string }) {
   const top = rows
     .filter((r) => Number(r[stat]) > 0)
     .sort((a, b) => Number(b[stat]) - Number(a[stat]) || a.display_name.localeCompare(b.display_name))
@@ -163,7 +163,7 @@ function Leaderboard({ title, rows, stat }: { title: string; rows: CareerRow[]; 
         <ol className="flex flex-col gap-1.5">
           {top.map((r, i) => (
             <li key={r.player_id} className="flex items-center justify-between text-sm">
-              <span><span className="inline-block w-5 text-zinc-400">{i + 1}</span>{r.display_name}</span>
+              <span><span className="inline-block w-5 text-zinc-400">{i + 1}</span><Link href={`/g/${slug}/players/${r.player_id}`} className="hover:underline">{r.display_name}</Link></span>
               <b className="tabular-nums">{String(r[stat])}</b>
             </li>
           ))}
