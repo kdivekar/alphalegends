@@ -64,7 +64,7 @@ erDiagram
         uuid group_id FK
         date session_date
         time kickoff_time
-        session_status status "scheduled | completed | cancelled"
+        session_status status "scheduled | live | completed | cancelled"
         uuid player_of_session_id FK
     }
     SESSION_TEAMS {
@@ -127,6 +127,7 @@ player-of-the-month count.**
 - A player's team must belong to the same session.
 - Player of the session must have played in that session.
 - Only `completed` sessions count towards stats.
+- Session flow: `scheduled` (draft) → `live` → `completed`. Only admins start (`start_session`) and end a session.
 - Players with history can't be deleted; set `is_active = false` to hide them from pickers instead.
   (Checked at commit, so deleting a whole group with its history still works.)
 - Only group admins can change a player's role, active flag or linked login.
@@ -148,8 +149,13 @@ The yearly or season view comes from `player_session_stats` filtered by date.
 | Anyone signed in | Create a group; join one with an invite code; edit their own profile. |
 | Group member | Read everything in their groups; edit their own player row (name, avatar, position). |
 | Group admin / owner | Create sessions, pick attendees, enter stats and scores, choose awards, add guests, change roles, update the group, rotate the invite code. |
+| Player in a **live** session | Adjust the score and any player's stats in that session, one +1/−1 at a time, through `live_adjust_stat` / `live_adjust_score`. A goal also moves the scorer's team score; an own goal moves the other team's. Nothing else (no teams, players, details or awards). |
 | Group owner | Delete the group (cascades everything). |
 | Anonymous | Nothing. |
+
+Live scoring goes only through security definer functions that check `can_score_session` (session is
+live, and the caller is an admin or plays in it) on every call; the table write policies stay admin-only.
+Each tap is an atomic increment, so several phones can score at the same time without overwriting each other.
 
 ## Group logos (Storage)
 

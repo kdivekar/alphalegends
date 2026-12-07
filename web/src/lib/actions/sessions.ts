@@ -91,7 +91,7 @@ export async function addGuest(slug: string, name: string): Promise<{ error?: st
   return { player: data };
 }
 
-/** Mark a draft session as finished so it counts in stats. */
+/** Admin: mark a draft or live session as finished so it counts in stats. */
 export async function finishSession(slug: string, sessionId: string): Promise<FormState> {
   const { supabase, group } = await requireAdmin(slug);
   const { count } = await supabase.from("session_players")
@@ -102,4 +102,38 @@ export async function finishSession(slug: string, sessionId: string): Promise<Fo
   if (error) return { error: error.message };
   revalidatePath(`/g/${slug}`, "layout");
   return { message: "Session finished. It now counts in stats." };
+}
+
+/** Admin: start a session so the players in it can score it live. */
+export async function startSession(slug: string, sessionId: string): Promise<FormState> {
+  const { supabase } = await requireAdmin(slug);
+  const { error } = await supabase.rpc("start_session", { p_session_id: sessionId });
+  if (error) return { error: error.message };
+  revalidatePath(`/g/${slug}`, "layout");
+  redirect(`/g/${slug}/sessions/${sessionId}/live`);
+}
+
+const LIVE_STATS: StatKey[] = ["goals", "assists", "saves", "blocks", "own_goals"];
+
+/**
+ * Live scoring, one tap at a time: +1/-1 on a player's stat or a team's score.
+ * Anyone in the group may call these; the database checks the session is live
+ * and that the caller is an admin or playing in it.
+ */
+export async function liveAdjustStat(slug: string, sessionId: string, playerId: string, stat: StatKey, delta: 1 | -1): Promise<FormState> {
+  const { supabase } = await getGroupContext(slug);
+  if (!LIVE_STATS.includes(stat) || (delta !== 1 && delta !== -1)) return { error: "Invalid change." };
+  const { error } = await supabase.rpc("live_adjust_stat", {
+    p_session_id: sessionId, p_player_id: playerId, p_stat: stat, p_delta: delta,
+  });
+  revalidatePath(`/g/${slug}/sessions/${sessionId}/live`);
+  return error ? { error: error.message } : {};
+}
+
+export async function liveAdjustScore(slug: string, sessionId: string, teamId: string, delta: 1 | -1): Promise<FormState> {
+  const { supabase } = await getGroupContext(slug);
+  if (delta !== 1 && delta !== -1) return { error: "Invalid change." };
+  const { error } = await supabase.rpc("live_adjust_score", { p_session_id: sessionId, p_team_id: teamId, p_delta: delta });
+  revalidatePath(`/g/${slug}/sessions/${sessionId}/live`);
+  return error ? { error: error.message } : {};
 }

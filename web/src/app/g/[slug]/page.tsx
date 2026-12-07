@@ -55,6 +55,7 @@ async function Group({ params }: { params: Promise<{ slug: string }> }) {
       .eq("group_id", group.id)
       .order("session_date", { ascending: false })
       .order("created_at", { referencedTable: "session_teams" })
+      .order("id", { referencedTable: "session_teams" })
       .limit(8)
       .returns<SessionRow[]>(),
     supabase
@@ -211,7 +212,7 @@ function SessionItem({ slug, s }: { slug: string; s: SessionRow }) {
 
   return (
     <li>
-      <Link href={`/g/${slug}/sessions/${s.id}`}
+      <Link href={`/g/${slug}/sessions/${s.id}${s.status === "live" ? "/live" : ""}`}
         className="flex items-center gap-4 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-zinc-900/5 transition hover:ring-emerald-600 dark:bg-zinc-900 dark:ring-white/10">
         <div className="flex w-14 shrink-0 flex-col items-center rounded-xl bg-emerald-50 py-1.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
           <span className="text-xl font-bold leading-none">{day}</span>
@@ -230,7 +231,7 @@ function SessionItem({ slug, s }: { slug: string; s: SessionRow }) {
               {a.goals_scored} – {b.goals_scored}
             </span>
             <span className={`hidden max-w-24 truncate font-medium sm:inline ${TEAM_TEXT[1]}`}>{b.name}</span>
-            {!finished && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[s.status]}`}>Draft</span>}
+            {!finished && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[s.status]}`}>{statusLabel(s.status, playerCount)}</span>}
           </div>
         ) : (
           <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[s.status]}`}>{statusLabel(s.status, playerCount)}</span>

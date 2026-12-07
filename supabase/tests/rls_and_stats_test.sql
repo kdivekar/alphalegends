@@ -25,6 +25,7 @@ declare
   d uuid := '00000000-0000-0000-0000-00000000000d';
   ga uuid; gb uuid; code_a text; s1 uuid; s2 uuid; t1 uuid; t2 uuid;
   p_alice uuid; p_bob uuid; p_guest uuid; p_carol uuid; n int; failed boolean;
+  s3 uuid; t3 uuid; t4 uuid; p_ali uuid;
 begin
   -- Check deferred FKs immediately so each violation surfaces at its own step.
   set constraints all immediate;
@@ -159,6 +160,72 @@ begin
   perform pg_temp.act_as(c); failed := false;
   begin perform save_session(s2, '{}'::jsonb); exception when others then failed := true; end;
   perform pg_temp.ok(failed, 'other group cannot save sessions');
+
+  -- Live scoring: admins start/end; players in the session score it
+  perform pg_temp.act_as(a);
+  select id into p_ali from players where group_id=ga and user_id=d;
+  insert into sessions (group_id, session_date) values (ga, '2026-12-10') returning id into s3;
+  insert into session_teams (group_id, session_id, name) values (ga, s3, 'Red') returning id into t3;
+  insert into session_teams (group_id, session_id, name) values (ga, s3, 'Blue') returning id into t4;
+  insert into session_players (group_id, session_id, player_id, team_id) values
+    (ga, s3, p_alice, t3), (ga, s3, p_bob, t4);
+
+  perform pg_temp.act_as(b); failed := false;
+  begin perform live_adjust_stat(s3, p_alice, 'goals', 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'no live scoring before the session starts');
+  failed := false;
+  begin perform start_session(s3); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'member cannot start a session');
+
+  perform pg_temp.act_as(a);
+  perform start_session(s3);
+  perform pg_temp.ok((select status from sessions where id=s3) = 'live', 'admin starts a session (live)');
+  failed := false;
+  begin perform start_session(s3); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'a live session cannot be started again');
+
+  perform pg_temp.act_as(b);
+  perform pg_temp.ok(live_adjust_stat(s3, p_alice, 'goals', 1) = 1, 'player in session adds a goal for a teammate/opponent');
+  perform pg_temp.ok((select goals_scored from session_teams where id=t3) = 1, 'goal moves the scorer''s team score');
+  perform live_adjust_stat(s3, p_bob, 'own_goals', 1);
+  perform pg_temp.ok((select goals_scored from session_teams where id=t3) = 2, 'own goal moves the other team''s score');
+  perform live_adjust_stat(s3, p_alice, 'goals', -1);
+  perform pg_temp.ok((select goals_scored from session_teams where id=t3) = 1, 'undoing a goal moves the score back');
+  perform pg_temp.ok(live_adjust_stat(s3, p_alice, 'goals', -1) = 0
+                     and (select goals_scored from session_teams where id=t3) = 1, 'stats never go below 0 (score untouched)');
+  perform pg_temp.ok(live_adjust_score(s3, t4, 1) = 1, 'player in session adjusts a team score');
+  perform pg_temp.ok(live_adjust_stat(s3, p_bob, 'saves', 1) = 1, 'player in session adds a save');
+
+  failed := false;
+  begin perform live_adjust_stat(s3, p_bob, 'team_id', 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'only real stat columns can be adjusted');
+  failed := false;
+  begin perform live_adjust_stat(s3, p_bob, 'goals', 5); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'changes are one tap at a time (+1/-1)');
+  failed := false;
+  begin perform live_adjust_stat(s3, p_guest, 'goals', 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'cannot score a player who is not in the session');
+
+  update session_players set goals = 50 where session_id = s3;
+  get diagnostics n = row_count;
+  perform pg_temp.ok(n = 0, 'player cannot write stats directly (only one tap at a time)');
+  update sessions set status = 'completed' where id = s3;
+  get diagnostics n = row_count;
+  perform pg_temp.ok(n = 0, 'player cannot end the session');
+
+  perform pg_temp.act_as(d); failed := false;
+  begin perform live_adjust_stat(s3, p_alice, 'goals', 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'group member not playing in the session cannot score it');
+  perform pg_temp.act_as(c); failed := false;
+  begin perform live_adjust_score(s3, t3, 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'other group cannot score it');
+
+  perform pg_temp.act_as(a);
+  perform pg_temp.ok(live_adjust_stat(s3, p_bob, 'blocks', 1) = 1, 'admin can score a live session');
+  update sessions set status = 'completed' where id = s3;
+  perform pg_temp.act_as(b); failed := false;
+  begin perform live_adjust_stat(s3, p_alice, 'goals', 1); exception when others then failed := true; end;
+  perform pg_temp.ok(failed, 'no live scoring after the session ends');
 
   -- History protection
   perform pg_temp.act_as(a); failed := false;
