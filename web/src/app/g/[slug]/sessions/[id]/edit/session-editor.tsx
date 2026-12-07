@@ -51,6 +51,7 @@ export function SessionEditor({
   const [venue, setVenue] = useState(session.venue ?? "");
   const [notes, setNotes] = useState(session.notes ?? "");
   const wasFinished = session.status === "completed";
+  const isLive = session.status === "live";
 
   // --- teams (UI supports two)
   const [teams, setTeams] = useState<Record<TeamKey, { name: string; goals: number }>>(() => ({
@@ -172,7 +173,7 @@ export function SessionEditor({
         kickoff_time: time,
         venue,
         notes,
-        status: completed ? "completed" : "scheduled",
+        status: completed ? "completed" : isLive ? "live" : "scheduled",
         player_of_session_id: pots || null,
       },
       teams: (["A", "B"] as TeamKey[]).map((k) => ({ key: k, name: teams[k].name.trim(), goals_scored: teams[k].goals })),
@@ -201,6 +202,12 @@ export function SessionEditor({
 
   return (
     <div className="flex flex-col gap-6 pb-44 sm:pb-24">
+      {isLive && (
+        <p role="status" className="rounded-2xl bg-red-50 p-4 text-sm text-red-900 ring-1 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900">
+          🔴 <b>This session is live.</b> Players may be updating the score and stats right now. Saving here replaces them
+          with what you see on this page, so reload first and use it for teams and players; use live scoring for stats.
+        </p>
+      )}
       {/* Details */}
       <Card>
         <h2 className="mb-4 text-lg font-semibold">Details</h2>
@@ -438,7 +445,7 @@ export function SessionEditor({
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="text-sm text-zinc-500">
-            {wasFinished ? "✓ Finished: counted in stats" : "Draft: not counted in stats until you finish it"}
+            {wasFinished ? "✓ Finished: counted in stats" : isLive ? "Live: counted in stats once you end it" : "Draft: not counted in stats until you finish it"}
           </p>
           <FormMessage state={state} />
           <div className="flex gap-2">
@@ -455,10 +462,10 @@ export function SessionEditor({
             ) : (
               <>
                 <Button type="button" variant="secondary" disabled={pending} className="flex-1 sm:flex-none" onClick={() => onSave(false)}>
-                  {pending ? "Saving…" : "Save draft"}
+                  {pending ? "Saving…" : isLive ? "Save (stays live)" : "Save draft"}
                 </Button>
                 <Button type="button" disabled={pending} className="flex-1 sm:flex-none" onClick={() => onSave(true)}>
-                  {pending ? "Saving…" : "Finish & count in stats"}
+                  {pending ? "Saving…" : isLive ? "End & count in stats" : "Finish & count in stats"}
                 </Button>
               </>
             )}

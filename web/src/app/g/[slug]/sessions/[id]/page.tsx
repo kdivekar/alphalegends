@@ -6,7 +6,7 @@ import { formatDate, formatTime } from "@/lib/format";
 import { Avatar, Card, GroupLogo } from "@/components/ui";
 import { TEAM_BADGE } from "@/components/team-colors";
 import { STATUS_STYLES, statusLabel } from "@/components/status-badge";
-import { FinishSessionButton } from "@/components/finish-session-button";
+import { FinishSessionButton, StartSessionButton } from "@/components/finish-session-button";
 import { STATS, type SessionPlayer } from "@/lib/types";
 import { describe, ratePlayer, resultFor, type Rating } from "@/lib/rating";
 
@@ -26,6 +26,7 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
   const { session, teams, entries, roster } = await loadSession(ctx, id);
   const name = (pid: string) => roster.find((p) => p.id === pid)?.display_name ?? "?";
   const pots = session.player_of_session_id;
+  const canScore = session.status === "live" && (ctx.isAdmin || entries.some((e) => e.player_id === ctx.me.id));
 
   // Player-of-the-session points with the group's weights.
   const ratings = new Map<string, Rating>(
@@ -67,15 +68,39 @@ async function Content({ params }: { params: Promise<{ slug: string; id: string 
         </div>
       </div>
 
-      {session.status !== "completed" && entries.length > 0 && (
+      {session.status === "live" && (
+        <div className="flex flex-col gap-3 rounded-2xl bg-red-50 p-4 ring-1 ring-red-200 dark:bg-red-950/40 dark:ring-red-900">
+          <div>
+            <p className="font-semibold text-red-900 dark:text-red-200">🔴 Live now</p>
+            <p className="text-sm text-red-800/90 dark:text-red-300/90">
+              {canScore
+                ? "You can update the score and stats while the session is live."
+                : "Players in this session are updating the score and stats."}
+            </p>
+          </div>
+          <Link href={`/g/${slug}/sessions/${id}/live`}
+            className="self-start rounded-xl bg-red-600 px-4 py-2 font-medium text-white shadow-sm hover:bg-red-700">
+            {canScore ? "Open live scoring" : "Watch live"}
+          </Link>
+        </div>
+      )}
+
+      {session.status === "scheduled" && entries.length > 0 && (
         <div className="flex flex-col gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-900">
           <div>
             <p className="font-semibold text-amber-900 dark:text-amber-200">📝 Draft: not counted in stats yet</p>
             <p className="text-sm text-amber-800/90 dark:text-amber-300/90">
-              The results are saved, but leaderboards and player pages only include finished sessions.
+              {ctx.isAdmin
+                ? "Start the session to let its players update the score and stats from their phones, or enter everything yourself and finish it."
+                : "Leaderboards and player pages only include finished sessions."}
             </p>
           </div>
-          {ctx.isAdmin && <FinishSessionButton slug={slug} sessionId={id} />}
+          {ctx.isAdmin && (
+            <div className="flex flex-wrap gap-3">
+              <StartSessionButton slug={slug} sessionId={id} />
+              <FinishSessionButton slug={slug} sessionId={id} variant="secondary" />
+            </div>
+          )}
         </div>
       )}
 

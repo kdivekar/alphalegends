@@ -1,5 +1,5 @@
 export type Role = "owner" | "admin" | "member";
-export type SessionStatus = "scheduled" | "completed" | "cancelled";
+export type SessionStatus = "scheduled" | "live" | "completed" | "cancelled";
 
 export type Player = {
   id: string;

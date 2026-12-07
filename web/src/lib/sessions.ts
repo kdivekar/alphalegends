@@ -12,7 +12,7 @@ export async function loadSession({ supabase, group }: Ctx, sessionId: string) {
       .select("id, session_date, kickoff_time, venue, notes, status, player_of_session_id")
       .eq("id", sessionId).eq("group_id", group.id).maybeSingle<Session>(),
     supabase.from("session_teams").select("id, name, color, goals_scored")
-      .eq("session_id", sessionId).order("created_at").returns<Team[]>(),
+      .eq("session_id", sessionId).order("created_at").order("id").returns<Team[]>(),
     supabase.from("session_players")
       .select("player_id, team_id, played_as_goalkeeper, goals, assists, saves, blocks, own_goals")
       .eq("session_id", sessionId).returns<SessionPlayer[]>(),
