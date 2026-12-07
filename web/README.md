@@ -57,8 +57,35 @@ so pass them as build args:
 docker build \
   --build-arg NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co \
   --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx \
-  -t alphalegends-web .
-docker run -p 3000:3000 alphalegends-web
+  -t kickabout .
+docker run -p 3000:3000 -e SITE_URL=http://localhost:3000 kickabout
 ```
 
 The container listens on port 3000, runs as a non-root user, and has a health check on `/`.
+
+### Published image
+
+GitHub Actions ([`.github/workflows/docker.yml`](../.github/workflows/docker.yml)) builds the image
+for `linux/amd64` on every push to `main` that touches `web/`, and publishes it to
+GitHub Container Registry:
+
+| Image | Meaning |
+|---|---|
+| `ghcr.io/kdivekar/kickabout:latest` | Newest build of `main` |
+| `ghcr.io/kdivekar/kickabout:sha-<commit>` | One specific commit (pin this to roll back) |
+| `ghcr.io/kdivekar/kickabout:<version>` | Pushed git tag `v<version>` |
+
+Build-time values come from the repository variables `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Pull requests build the image as a check without publishing it.
+To rebuild without a code change: Actions → Docker image → Run workflow.
+
+Runtime settings for the host:
+
+| Setting | Value |
+|---|---|
+| Port | `3000` |
+| `SITE_URL` | The public address, e.g. `https://kickabout.example.com` (used in email links) |
+| Health check | `GET /` returns 200 |
+
+After the first deploy, add the public address to Supabase → Authentication → URL Configuration
+(Site URL and Redirect URLs).

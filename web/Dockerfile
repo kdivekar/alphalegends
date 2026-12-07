@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
-# Production image for the Alpha Legends web app (Next.js standalone output).
+# Production image for the Kickabout web app (Next.js standalone output).
 #
 # NEXT_PUBLIC_* values are inlined into the browser bundle at BUILD time,
 # so they must be passed as build args, not only as runtime env vars:
 #   docker build \
 #     --build-arg NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co \
 #     --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx \
-#     -t alphalegends-web .
-#   docker run -p 3000:3000 alphalegends-web
+#     -t kickabout .
+#   docker run -p 3000:3000 kickabout
 
 ARG NODE_VERSION=24-alpine
 
